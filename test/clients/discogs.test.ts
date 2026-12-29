@@ -1205,3 +1205,104 @@ describe('Discogs Client getMarketplaceStats', () => {
 		).rejects.toThrow('Failed to fetch marketplace stats for release 999: HTTP 404: Release not found.')
 	})
 })
+
+describe('searchDatabase structured filters', () => {
+	beforeEach(() => {
+		vi.clearAllMocks()
+	})
+	const emptyResponse = { pagination: { pages: 1, page: 1, per_page: 10, items: 0, urls: {} }, results: [] }
+
+	it('passes structured filters as query parameters', async () => {
+		mockFetch.mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve(emptyResponse) })
+
+		await discogsClient.searchDatabase(
+			undefined,
+			'access-token',
+			'access-secret',
+			{ type: 'master', page: 2, per_page: 10, artist: 'Miles Davis', year: '1959', genre: 'Jazz', catno: 'CL 1355' },
+			'consumer-key',
+			'consumer-secret',
+		)
+
+		const calledUrl = new URL(mockFetch.mock.calls[0][0])
+		expect(calledUrl.pathname).toBe('/database/search')
+		expect(calledUrl.searchParams.get('q')).toBeNull()
+		expect(calledUrl.searchParams.get('type')).toBe('master')
+		expect(calledUrl.searchParams.get('page')).toBe('2')
+		expect(calledUrl.searchParams.get('per_page')).toBe('10')
+		expect(calledUrl.searchParams.get('artist')).toBe('Miles Davis')
+		expect(calledUrl.searchParams.get('year')).toBe('1959')
+		expect(calledUrl.searchParams.get('genre')).toBe('Jazz')
+		expect(calledUrl.searchParams.get('catno')).toBe('CL 1355')
+	})
+
+	it('keeps the free-text query and trims whitespace-only values', async () => {
+		mockFetch.mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve(emptyResponse) })
+
+		await discogsClient.searchDatabase('  Kind of Blue  ', 'access-token', 'access-secret', { artist: '   ' }, 'consumer-key', 'consumer-secret')
+
+		const calledUrl = new URL(mockFetch.mock.calls[0][0])
+		expect(calledUrl.searchParams.get('q')).toBe('Kind of Blue')
+		expect(calledUrl.searchParams.get('artist')).toBeNull()
+	})
+})
+
+describe('getCollectionStats label grouping', () => {
+	beforeEach(() => {
+		vi.clearAllMocks()
+	})
+	it('groups disambiguated label variants under the base name', async () => {
+		mockFetch.mockResolvedValueOnce({
+			ok: true,
+			status: 200,
+			json: () =>
+				Promise.resolve({
+					pagination: { pages: 1, page: 1, per_page: 50, items: 2, urls: {} },
+					releases: [
+						{
+							id: 1,
+							instance_id: 1,
+							date_added: '2023-01-01T00:00:00-08:00',
+							rating: 5,
+							basic_information: {
+								id: 1,
+								title: 'Kind of Blue',
+								year: 1959,
+								artists: [{ name: 'Miles Davis', id: 2 }],
+								genres: ['Jazz'],
+								styles: ['Modal'],
+								formats: [{ name: 'Vinyl', qty: '1' }],
+								labels: [{ name: 'Columbia (2)', catno: 'CL 1355' }],
+								resource_url: 'https://api.discogs.com/releases/1',
+								thumb: '',
+								cover_image: '',
+							},
+						},
+						{
+							id: 2,
+							instance_id: 2,
+							date_added: '2023-01-02T00:00:00-08:00',
+							rating: 4,
+							basic_information: {
+								id: 2,
+								title: 'A Love Supreme',
+								year: 1965,
+								artists: [{ name: 'John Coltrane', id: 3 }],
+								genres: ['Jazz'],
+								styles: ['Modal'],
+								formats: [{ name: 'Vinyl', qty: '1' }],
+								labels: [{ name: 'Columbia', catno: 'CS 8309' }],
+								resource_url: 'https://api.discogs.com/releases/2',
+								thumb: '',
+								cover_image: '',
+							},
+						},
+					],
+				}),
+		})
+
+		const stats = await discogsClient.getCollectionStats('testuser', 'access-token', 'access-secret', 'consumer-key', 'consumer-secret')
+
+		expect(stats.labelBreakdown).toEqual({ Columbia: 2 })
+	})
+})

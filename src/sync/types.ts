@@ -5,9 +5,10 @@ import type { DiscogsCollectionItem } from '../clients/discogs'
 
 /**
  * The subset of a collection item that search, stats and recommendations
- * read. Image and API URLs are dropped: they roughly triple the stored size
- * and nothing reads them from the snapshot. Structurally assignable to
- * DiscogsCollectionItem, so readers work on either.
+ * read. Artist and label entity ids are kept so readers can build canonical
+ * entity UIDs from snapshot data. Image and API URLs are dropped: they
+ * roughly triple the stored size and nothing reads them from the snapshot.
+ * Structurally assignable to DiscogsCollectionItem, so readers work on either.
  */
 export interface SnapshotItem {
 	id: number
@@ -21,8 +22,8 @@ export interface SnapshotItem {
 		title: string
 		year: number
 		formats: Array<{ name: string; qty: string; descriptions?: string[] }>
-		labels: Array<{ name: string; catno: string }>
-		artists: Array<{ name: string }>
+		labels: Array<{ id?: number; name: string; catno: string }>
+		artists: Array<{ id?: number; name: string }>
 		genres: string[]
 		styles: string[]
 	}
@@ -42,8 +43,8 @@ export function toSnapshotItem(item: DiscogsCollectionItem): SnapshotItem {
 			title: b.title,
 			year: b.year,
 			formats: (b.formats ?? []).map((f) => ({ name: f.name, qty: f.qty, descriptions: f.descriptions })),
-			labels: (b.labels ?? []).map((l) => ({ name: l.name, catno: l.catno })),
-			artists: (b.artists ?? []).map((a) => ({ name: a.name })),
+			labels: (b.labels ?? []).map((l) => ({ ...(l.id !== undefined ? { id: l.id } : {}), name: l.name, catno: l.catno })),
+			artists: (b.artists ?? []).map((a) => ({ ...(a.id !== undefined ? { id: a.id } : {}), name: a.name })),
 			genres: b.genres ?? [],
 			styles: b.styles ?? [],
 		},

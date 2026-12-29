@@ -208,6 +208,18 @@ describe('dedupByMaster', () => {
 		expect(deduped[0].item.ownedFormats).toEqual(['CD', 'Vinyl'])
 	})
 
+	it('fallback merges Genesis and Genesis (3) with same title and year and no master_id', () => {
+		const items = [
+			release({ id: 30, instance_id: 300, title: 'Abacab', artist: 'Genesis', year: 1981, genres: [], styles: [], formats: ['Vinyl'] }),
+			release({ id: 31, instance_id: 301, title: 'Abacab', artist: 'Genesis (3)', year: 1981, genres: [], styles: [], formats: ['CD'] }),
+		]
+		const scored = scoreReleases(items, parseSearchQuery('anything'))
+		const deduped = dedupByMaster(scored)
+		expect(deduped).toHaveLength(1)
+		expect(deduped[0].item.ownedFormats).toEqual(expect.arrayContaining(['Vinyl', 'CD']))
+		expect(deduped[0].item.mergedInstanceIds).toEqual(expect.arrayContaining([300, 301]))
+	})
+
 	it('does not merge different master_ids with same artist+title', () => {
 		const items = [
 			release({ id: 10, title: 'Greatest Hits', artist: 'Band', year: 2000, master_id: 100, genres: [], styles: [] }),

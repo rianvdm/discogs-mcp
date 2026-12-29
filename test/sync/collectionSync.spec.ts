@@ -72,13 +72,14 @@ describe('syncCollection — first-run bootstrap', () => {
 		})
 	})
 
-	it('stores only the fields readers use, dropping image URLs and nested ids', async () => {
+	it('stores only the fields readers use, preserving artist and label ids', async () => {
 		const raw = makeItem(1, 101)
 		raw.basic_information.thumb = 'https://i.discogs.com/thumb.jpg'
 		raw.basic_information.cover_image = 'https://i.discogs.com/cover.jpg'
 		raw.basic_information.resource_url = 'https://api.discogs.com/releases/1'
 		raw.basic_information.master_url = 'https://api.discogs.com/masters/1'
 		raw.basic_information.master_id = 77
+		raw.basic_information.labels[0].id = 55
 		const client: SyncClient = {
 			async fetchCollectionPage() {
 				return makePage([raw], 1, 1, 1)
@@ -101,8 +102,8 @@ describe('syncCollection — first-run bootstrap', () => {
 				title: 'Album 1',
 				year: 2020,
 				formats: [{ name: 'Vinyl', qty: '1' }],
-				labels: [{ name: 'Label', catno: 'CAT-1' }],
-				artists: [{ name: 'Artist' }],
+				labels: [{ id: 55, name: 'Label', catno: 'CAT-1' }],
+				artists: [{ id: 1, name: 'Artist' }],
 				genres: ['Rock'],
 				styles: ['Pop'],
 			},

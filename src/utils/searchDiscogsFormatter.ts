@@ -2,11 +2,7 @@ import type { DiscogsSearchResponse } from '../clients/discogs.js'
 
 type SearchResult = DiscogsSearchResponse['results'][number]
 
-function isOwned(
-	result: SearchResult,
-	ownedMasterIds: Set<number>,
-	ownedReleaseIds: Set<number>,
-): boolean {
+function isOwned(result: SearchResult, ownedMasterIds: Set<number>, ownedReleaseIds: Set<number>): boolean {
 	if (result.type === 'master') {
 		// For a master result, the match signal is "user owns any pressing of this canonical album".
 		// A Discogs master search result exposes its own id as the master_id.
@@ -49,7 +45,12 @@ export function formatSearchDiscogsResults(
 	}
 
 	const lines = response.results.map((r) => formatLine(r, isOwned(r, ownedMasterIds, ownedReleaseIds)))
-	const header = `Found ${response.pagination.items} results for "${query}" (showing ${response.results.length}, type: ${type}):`
+	const pageInfo = response.pagination.pages > 1 ? ` (page ${response.pagination.page} of ${response.pagination.pages})` : ''
+	const header = `Found ${response.pagination.items} results for "${query}" (showing ${response.results.length}, type: ${type})${pageInfo}:`
 	const tip = `\n**Tip:** For [release] results, pass the ID directly to get_release for full details. For [master] results, run search_discogs again with \`type: release\` to find specific pressings first, then use get_release. Use add_to_collection to add a release to your collection.`
-	return `${header}\n\n${lines.join('\n\n')}${tip}`
+	const paginationHint =
+		response.pagination.page < response.pagination.pages
+			? `\n\n**Pagination:** Pass page: ${response.pagination.page + 1} to see more.`
+			: ''
+	return `${header}\n\n${lines.join('\n\n')}${tip}${paginationHint}`
 }

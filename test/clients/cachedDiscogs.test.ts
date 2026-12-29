@@ -354,3 +354,70 @@ describe('CachedDiscogsClient.getMarketplaceStats', () => {
     expect(innerGetStats).toHaveBeenCalledTimes(2)
   })
 })
+
+describe('CachedDiscogsClient.searchDatabase cache keys', () => {
+  const emptyResponse = { pagination: { pages: 1, page: 1, per_page: 10, items: 0, urls: {} }, results: [] }
+
+  function makeCachedClient() {
+    const innerSearchDatabase = vi.fn(async () => emptyResponse)
+    const client = new CachedDiscogsClient({ searchDatabase: innerSearchDatabase } as unknown as DiscogsClient, makeKV())
+    return { client, innerSearchDatabase }
+  }
+
+  it('does not collide cache entries for different structured filters', async () => {
+    const { client, innerSearchDatabase } = makeCachedClient()
+
+    await client.searchDatabase(undefined, 'token', 'secret', { artist: 'Miles Davis' }, 'key', 'csecret')
+    await client.searchDatabase(undefined, 'token', 'secret', { artist: 'John Coltrane' }, 'key', 'csecret')
+
+    expect(innerSearchDatabase).toHaveBeenCalledTimes(2)
+  })
+
+  it('serves an identical filtered search from cache', async () => {
+    const { client, innerSearchDatabase } = makeCachedClient()
+
+    await client.searchDatabase('kind of blue', 'token', 'secret', { artist: 'Miles Davis', year: '1959' }, 'key', 'csecret')
+    await client.searchDatabase('kind of blue', 'token', 'secret', { year: '1959', artist: 'Miles Davis' }, 'key', 'csecret')
+
+    expect(innerSearchDatabase).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('CachedDiscogsClient.getCachedCollectionSnapshot', () => {
+  const item = {
+    id: 500,
+    basic_information: { master_id: 9000, artists: [{ id: 1, name: 'Miles Davis (2)' }] },
+  }
+
+  it('returns items from a stored KV snapshot without calling Discogs', async () => {
+    const store = new Map<string, string>()
+    store.set('collection:snapshot:123', JSON.stringify({ items: [item] }))
+    const client = new CachedDiscogsClient({} as unknown as DiscogsClient, makeKV(store))
+
+    await expect(client.getCachedCollectionSnapshot('123', 'testuser')).resolves.toEqual([item])
+  })
+
+  it('falls back to the cached complete collection when the KV snapshot key is absent', async () => {
+    const store = new Map<string, string>()
+    store.set(
+      'cache:collections:testuser:complete:50',
+      JSON.stringify({
+        data: { releases: [item] },
+        timestamp: Date.now(),
+        expiresAt: Date.now() + 60 * 60 * 1000,
+        version: '1.0.0',
+      }),
+    )
+    const searchCollection = vi.fn()
+    const client = new CachedDiscogsClient({ searchCollection } as unknown as DiscogsClient, makeKV(store))
+
+    await expect(client.getCachedCollectionSnapshot('123', 'testuser')).resolves.toEqual([item])
+    expect(searchCollection).not.toHaveBeenCalled()
+  })
+
+  it('returns null on a cold cache', async () => {
+    const client = new CachedDiscogsClient({} as unknown as DiscogsClient, makeKV())
+
+    await expect(client.getCachedCollectionSnapshot('123', 'testuser')).resolves.toBeNull()
+  })
+})

@@ -19,10 +19,18 @@ import { formatSearchDiscogsResults } from '../../utils/searchDiscogsFormatter.j
 import { parseSearchQuery, clearTemporalIfTokenIsLiteral } from '../../utils/searchQueryParser.js'
 import { applySearchPipeline, type DedupedCollectionItem } from '../../utils/searchRanking.js'
 import { buildIndex, searchIndex } from '../../utils/searchIndex.js'
-import type { DiscogsCollectionItem, DiscogsMarketplaceStats, DiscogsWant, DiscogsWantlistResponse } from '../../clients/discogs.js'
+import type {
+	DiscogsCollectionItem,
+	DiscogsDatabaseSearchOptions,
+	DiscogsMarketplaceStats,
+	DiscogsWant,
+	DiscogsWantlistResponse,
+} from '../../clients/discogs.js'
 import type { SessionContext } from '../server.js'
 import { sessionProfile } from '../session-profile.js'
 import { buildNextSteps } from '../../utils/breadcrumb.js'
+import { stripDiscogsDisambiguator } from '../../utils/discogsNormalize.js'
+import { resolveDiscogsMarkup, type DiscogsMarkupRef } from '../../utils/discogsMarkup.js'
 
 /**
  * Type for release with relevance score
@@ -36,12 +44,61 @@ type ReleaseWithRelevance = DiscogsCollectionItem & { relevanceScore?: number }
  */
 export function extractSemanticFilterTerms(query: string): string[] {
 	const STOP_WORDS = new Set([
-		'a', 'an', 'the', 'and', 'or', 'of', 'for', 'with', 'in', 'on', 'at',
-		'to', 'is', 'it', 'its', 'be', 'by', 'as', 'up', 'do', 'go', 'my',
-		'me', 'we', 'he', 'she', 'so', 'no', 'if', 'but', 'not', 'are', 'was',
-		'that', 'this', 'they', 'them', 'from', 'have', 'had', 'has', 'some',
-		'something', 'anything', 'everything', 'like', 'just', 'more', 'very',
-		'want', 'need', 'give', 'show', 'find', 'get',
+		'a',
+		'an',
+		'the',
+		'and',
+		'or',
+		'of',
+		'for',
+		'with',
+		'in',
+		'on',
+		'at',
+		'to',
+		'is',
+		'it',
+		'its',
+		'be',
+		'by',
+		'as',
+		'up',
+		'do',
+		'go',
+		'my',
+		'me',
+		'we',
+		'he',
+		'she',
+		'so',
+		'no',
+		'if',
+		'but',
+		'not',
+		'are',
+		'was',
+		'that',
+		'this',
+		'they',
+		'them',
+		'from',
+		'have',
+		'had',
+		'has',
+		'some',
+		'something',
+		'anything',
+		'everything',
+		'like',
+		'just',
+		'more',
+		'very',
+		'want',
+		'need',
+		'give',
+		'show',
+		'find',
+		'get',
 	])
 
 	return query
@@ -116,13 +173,16 @@ export function filterReleasesInMemory(
 		// For single word queries or exact ID searches, use simple includes
 		if (!filteredQuery.includes(' ') || /^\d+$/.test(filteredQuery)) {
 			const releaseIdMatch = item.id.toString().includes(filteredQuery) || release.id.toString().includes(filteredQuery)
-			const artistMatch = release.artists?.some((artist) => artist.name.toLowerCase().includes(filteredQuery)) || false
+			const artistMatch =
+				release.artists?.some((artist) => stripDiscogsDisambiguator(artist.name).toLowerCase().includes(filteredQuery)) || false
 			const titleMatch = release.title?.toLowerCase().includes(filteredQuery) || false
 			const genreMatch = release.genres?.some((genre) => genre.toLowerCase().includes(filteredQuery)) || false
 			const styleMatch = release.styles?.some((style) => style.toLowerCase().includes(filteredQuery)) || false
 			const labelMatch =
 				release.labels?.some(
-					(label) => label.name.toLowerCase().includes(filteredQuery) || label.catno.toLowerCase().includes(filteredQuery),
+					(label) =>
+						stripDiscogsDisambiguator(label.name).toLowerCase().includes(filteredQuery) ||
+						label.catno.toLowerCase().includes(filteredQuery),
 				) || false
 			const formatMatch = release.formats?.some((format) => format.name.toLowerCase().includes(filteredQuery)) || false
 
@@ -154,11 +214,11 @@ export function filterReleasesInMemory(
 		})
 
 		const searchableFields = [
-			...(release.artists?.map((artist) => artist.name) || []),
+			...(release.artists?.map((artist) => stripDiscogsDisambiguator(artist.name)) || []),
 			release.title,
 			...(release.genres || []),
 			...(release.styles || []),
-			...(release.labels?.map((label) => label.name) || []),
+			...(release.labels?.map((label) => stripDiscogsDisambiguator(label.name)) || []),
 			...(release.labels?.map((label) => label.catno) || []),
 			...(release.formats?.map((format) => format.name) || []),
 			release.year?.toString() || '',
@@ -398,7 +458,7 @@ export function registerAuthenticatedTools(
 		// If the query matches an artist name in the collection, it's literal
 		const matchesArtist = allReleases.some((item) =>
 			item.basic_information.artists?.some((a) => {
-				const name = a.name.toLowerCase()
+				const name = stripDiscogsDisambiguator(a.name).toLowerCase()
 				return name.includes(q) || q.includes(name)
 			}),
 		)
@@ -529,7 +589,11 @@ export function registerAuthenticatedTools(
 
 		const nextSteps = buildNextSteps([
 			{ tool: 'get_release', args: 'release_id=<ID>', hint: 'expand a selected release using its [ID:...] from the list' },
-			{ tool: 'rate_release', args: 'instance_id=<INSTANCE>, folder_id=<FOLDER>, rating=1..5', hint: 'rate a selection (use the [Inst:...] from the list and the folder it lives in)' },
+			{
+				tool: 'rate_release',
+				args: 'instance_id=<INSTANCE>, folder_id=<FOLDER>, rating=1..5',
+				hint: 'rate a selection (use the [Inst:...] from the list and the folder it lives in)',
+			},
 			{ tool: 'search_discogs', args: `query="${query}", type="master"`, hint: 'broaden to the catalog if collection picks fall short' },
 		])
 
@@ -558,12 +622,7 @@ export function registerAuthenticatedTools(
 	 * Fires only when more results exist past the current page. On the last
 	 * page (or when found <= per_page), returns an empty string.
 	 */
-	function buildResultTruncationNote(
-		query: string,
-		found: number,
-		page: number,
-		perPage: number,
-	): string {
+	function buildResultTruncationNote(query: string, found: number, page: number, perPage: number): string {
 		const totalPages = Math.max(1, Math.ceil(found / perPage))
 		if (page >= totalPages) return ''
 		const shown = Math.max(0, Math.min(perPage, found - (page - 1) * perPage))
@@ -585,7 +644,8 @@ export function registerAuthenticatedTools(
 	server.registerTool(
 		'refresh_collection',
 		{
-			description: 'Force an immediate full refresh of the cached collection snapshot. Use after adding or removing items in Discogs if you need them visible to search before the next scheduled sync (every 6 hours).',
+			description:
+				'Force an immediate full refresh of the cached collection snapshot. Use after adding or removing items in Discogs if you need them visible to search before the next scheduled sync (every 6 hours).',
 			annotations: ADDITIVE_WRITE,
 			inputSchema: z.object({}),
 		},
@@ -668,7 +728,8 @@ export function registerAuthenticatedTools(
 	server.registerTool(
 		'search_collection',
 		{
-			description: "Search your Discogs collection with natural language queries. IMPORTANT: Pass the user's query as-is — do NOT rewrite, decompose, or make multiple searches. The tool handles semantic/conceptual queries internally (e.g., 'strong empowering female voice', 'perfect for a rainy Sunday') by first attempting a keyword match, then returning the collection for LLM-based selection if no matches are found. Also supports mood descriptors like 'mellow jazz', temporal terms like 'recent' or 'oldest', and specific searches by artist, album, genre, or year. One call is sufficient for any query.",
+			description:
+				"Search your Discogs collection with natural language queries. IMPORTANT: Pass the user's query as-is — do NOT rewrite, decompose, or make multiple searches. The tool handles semantic/conceptual queries internally (e.g., 'strong empowering female voice', 'perfect for a rainy Sunday') by first attempting a keyword match, then returning the collection for LLM-based selection if no matches are found. Also supports mood descriptors like 'mellow jazz', temporal terms like 'recent' or 'oldest', and specific searches by artist, album, genre, or year. One call is sufficient for any query.",
 			annotations: READ_ONLY,
 			inputSchema: z.object({
 				query: z
@@ -812,10 +873,12 @@ export function registerAuthenticatedTools(
 								const finalResults = bestEffortResults.slice(startIdx, startIdx + per_page)
 								if (finalResults.length === 0) {
 									return {
-										content: [{
-											type: 'text' as const,
-											text: buildOutOfRangeNote(query, bestEffortResults.length, page, per_page),
-										}],
+										content: [
+											{
+												type: 'text' as const,
+												text: buildOutOfRangeNote(query, bestEffortResults.length, page, per_page),
+											},
+										],
 									}
 								}
 								const summary = `Found ${bestEffortResults.length} possible matches for "${query}" in your collection (page ${page}, showing ${finalResults.length} items):`
@@ -836,10 +899,12 @@ export function registerAuthenticatedTools(
 								const resultTruncationNote = buildResultTruncationNote(query, bestEffortResults.length, page, per_page)
 
 								return {
-									content: [{
-										type: 'text' as const,
-										text: `${summary}\n${releaseList}${broadSearchHint}${resultTruncationNote}${collectionTruncationNote}`,
-									}],
+									content: [
+										{
+											type: 'text' as const,
+											text: `${summary}\n${releaseList}${broadSearchHint}${resultTruncationNote}${collectionTruncationNote}`,
+										},
+									],
 								}
 							}
 							// Fall through to capped LLM dump — no best-effort results found
@@ -858,8 +923,7 @@ export function registerAuthenticatedTools(
 					// triggers in isolation but literal title words in queries like
 					// "Lee Morgan Search For The New Land" (#22).
 					parsed = clearTemporalIfTokenIsLiteral(query, parsedEarly, allReleases)
-					const useRelevanceRanking =
-						!parsed.isMoodQuery && !parsed.hasRecent && !parsed.hasOld
+					const useRelevanceRanking = !parsed.isMoodQuery && !parsed.hasRecent && !parsed.hasOld
 
 					if (useRelevanceRanking) {
 						// MiniSearch handles AND-style filtering and BM25 scoring.
@@ -943,10 +1007,12 @@ export function registerAuthenticatedTools(
 				const finalResults = rankedResults.slice(startIdx, startIdx + per_page)
 				if (finalResults.length === 0 && rankedResults.length > 0) {
 					return {
-						content: [{
-							type: 'text',
-							text: buildOutOfRangeNote(query, rankedResults.length, page, per_page),
-						}],
+						content: [
+							{
+								type: 'text',
+								text: buildOutOfRangeNote(query, rankedResults.length, page, per_page),
+							},
+						],
 					}
 				}
 
@@ -973,9 +1039,21 @@ export function registerAuthenticatedTools(
 
 				const nextSteps = buildNextSteps([
 					{ tool: 'get_release', args: 'release_id=<ID>', hint: 'expand a hit using the [ID: ...] from the list above' },
-					{ tool: 'rate_release', args: 'instance_id=<INSTANCE>, folder_id=<FOLDER>, rating=1..5', hint: 'rate one of these items in your collection' },
-					{ tool: 'move_release', args: 'release_id=<ID>, instance_id=<INSTANCE>, source_folder_id=<FROM>, destination_folder_id=<TO>', hint: 'move a hit to another folder' },
-					{ tool: 'remove_from_collection', args: 'release_id=<ID>, instance_id=<INSTANCE>, folder_id=<FOLDER>', hint: 'drop a hit from your collection' },
+					{
+						tool: 'rate_release',
+						args: 'instance_id=<INSTANCE>, folder_id=<FOLDER>, rating=1..5',
+						hint: 'rate one of these items in your collection',
+					},
+					{
+						tool: 'move_release',
+						args: 'release_id=<ID>, instance_id=<INSTANCE>, source_folder_id=<FROM>, destination_folder_id=<TO>',
+						hint: 'move a hit to another folder',
+					},
+					{
+						tool: 'remove_from_collection',
+						args: 'release_id=<ID>, instance_id=<INSTANCE>, folder_id=<FOLDER>',
+						hint: 'drop a hit from your collection',
+					},
 				])
 
 				return {
@@ -1028,8 +1106,10 @@ export function registerAuthenticatedTools(
 					env.DISCOGS_CONSUMER_SECRET,
 				)
 
-				const artists = (release.artists || []).map((a) => a.name).join(', ')
-				const formats = (release.formats || []).map((f) => `${f.name} (${f.qty})`).join(', ')
+				const artists = (release.artists || []).map((a) => stripDiscogsDisambiguator(a.name)).join(', ')
+				const formats = (release.formats || [])
+					.map((f) => (f.descriptions?.length ? `${f.name} (${[f.qty, ...f.descriptions].join(', ')})` : `${f.name} (${f.qty})`))
+					.join(', ')
 				const genres = (release.genres || []).join(', ')
 				const styles = (release.styles || []).join(', ')
 				const labels = (release.labels || []).map((l) => `${l.name} (${l.catno})`).join(', ')
@@ -1041,6 +1121,10 @@ export function registerAuthenticatedTools(
 				if (styles) text += `Styles: ${styles}\n`
 				text += `Labels: ${labels}\n`
 				if (release.country) text += `Country: ${release.country}\n`
+				if (release.master_id) text += `Master ID: ${release.master_id}\n`
+				if (release.released && release.released !== String(release.year ?? '')) text += `Released: ${release.released}\n`
+				if (release.data_quality) text += `Data Quality: ${release.data_quality}\n`
+				if (release.uri) text += `URL: ${release.uri}\n`
 
 				if (release.tracklist && release.tracklist.length > 0) {
 					text += `\n**Tracklist:**\n`
@@ -1051,9 +1135,58 @@ export function registerAuthenticatedTools(
 					})
 				}
 
+				if (release.extraartists && release.extraartists.length > 0) {
+					text += `\n**Credits:**\n`
+					release.extraartists.slice(0, 15).forEach((credit) => {
+						const name = stripDiscogsDisambiguator(credit.name)
+						text += credit.role ? `- ${name} — ${credit.role}\n` : `- ${name}\n`
+					})
+					if (release.extraartists.length > 15) {
+						text += `…and ${release.extraartists.length - 15} more\n`
+					}
+				}
+
+				if (release.identifiers && release.identifiers.length > 0) {
+					text += `\n**Identifiers:**\n`
+					release.identifiers.slice(0, 10).forEach((identifier) => {
+						text += `- ${identifier.type}: ${identifier.value}${identifier.description ? ` (${identifier.description})` : ''}\n`
+					})
+					if (release.identifiers.length > 10) {
+						text += `…and ${release.identifiers.length - 10} more\n`
+					}
+				}
+
+				if (release.notes) {
+					const resolved = resolveDiscogsMarkup(release.notes)
+					if (resolved.text) {
+						const notesText = resolved.text.length > 1500 ? `${resolved.text.slice(0, 1500).trimEnd()}…` : resolved.text
+						text += `\n**Notes:**\n${notesText}\n`
+					}
+					if (resolved.refs.length > 0) {
+						const entityTypeNames: Record<DiscogsMarkupRef['type'], string> = {
+							a: 'artist',
+							l: 'label',
+							m: 'master',
+							r: 'release',
+						}
+						text += `\n**Referenced Entities:**\n`
+						resolved.refs.slice(0, 10).forEach((ref) => {
+							text += `- ${entityTypeNames[ref.type]}: ${ref.name || ref.id}\n`
+						})
+					}
+				}
+
 				text += buildNextSteps([
-					{ tool: 'add_to_collection', args: `release_id=${release_id}, folder_id=<FOLDER>`, hint: 'add this release to a folder in your collection' },
-					{ tool: 'rate_release', args: 'instance_id=<INSTANCE>, folder_id=<FOLDER>, rating=1..5', hint: 'rate this release if you already own it (instance_id comes from search_collection)' },
+					{
+						tool: 'add_to_collection',
+						args: `release_id=${release_id}, folder_id=<FOLDER>`,
+						hint: 'add this release to a folder in your collection',
+					},
+					{
+						tool: 'rate_release',
+						args: 'instance_id=<INSTANCE>, folder_id=<FOLDER>, rating=1..5',
+						hint: 'rate this release if you already own it (instance_id comes from search_collection)',
+					},
 					{ tool: 'search_discogs', args: `query="${artists}", type="master"`, hint: 'find more from this artist on Discogs' },
 					{ tool: 'search_collection', args: `query="${artists}"`, hint: 'check what you already own by this artist' },
 				])
@@ -1079,12 +1212,16 @@ export function registerAuthenticatedTools(
 	server.registerTool(
 		'search_discogs',
 		{
-			description: "Search the Discogs-wide catalog for releases, masters, artists, or labels (not limited to your collection). Use this to look up albums, artists, or releases that you don't own. If you want to search only what you own, use search_collection instead.",
+			description:
+				"Search the Discogs-wide catalog for releases, masters, artists, or labels (not limited to your collection). Use this to look up albums, artists, or releases that you don't own. If you want to search only what you own, use search_collection instead.",
 			annotations: READ_ONLY,
 			inputSchema: z.object({
 				query: z
 					.string()
-					.describe('Free-text search query — artist name, album title, catalog number, etc.'),
+					.optional()
+					.describe(
+						'Free-text search query — artist name, album title, catalog number, etc. Optional when structured filters are supplied.',
+					),
 				type: z
 					.enum(['release', 'master', 'artist', 'label'])
 					.optional()
@@ -1092,16 +1229,40 @@ export function registerAuthenticatedTools(
 					.describe(
 						"What kind of entity to search for. Default: master (the canonical album, independent of pressing). Use 'release' to find a specific pressing, 'artist' or 'label' for those entities.",
 					),
-				per_page: z
-					.number()
-					.min(1)
-					.max(100)
-					.optional()
-					.default(10)
-					.describe('Number of results to return (1-100). Default: 10.'),
+				page: z.number().int().min(1).optional().default(1).describe('1-indexed page number (default: 1).'),
+				per_page: z.number().min(1).max(100).optional().default(10).describe('Number of results to return (1-100). Default: 10.'),
+				artist: z.string().min(1).optional().describe('Filter by artist name.'),
+				release_title: z.string().min(1).optional().describe('Filter by release title.'),
+				credit: z.string().min(1).optional().describe('Filter by credited artist or contributor name.'),
+				label: z.string().min(1).optional().describe('Filter by label name.'),
+				genre: z.string().min(1).optional().describe('Filter by genre.'),
+				style: z.string().min(1).optional().describe('Filter by style.'),
+				country: z.string().min(1).optional().describe('Filter by release country.'),
+				year: z.string().min(1).optional().describe('Filter by release year.'),
+				format: z.string().min(1).optional().describe('Filter by format (e.g. Vinyl, CD).'),
+				catno: z.string().min(1).optional().describe('Filter by catalog number.'),
+				barcode: z.string().min(1).optional().describe('Filter by barcode.'),
+				track: z.string().min(1).optional().describe('Filter by track title.'),
 			}),
 		},
-		async ({ query, type, per_page }) => {
+		async ({
+			query,
+			type,
+			page,
+			per_page,
+			artist,
+			release_title,
+			credit,
+			label,
+			genre,
+			style,
+			country,
+			year,
+			format,
+			catno,
+			barcode,
+			track,
+		}) => {
 			const { session, connectionId, baseUrl } = await getSessionContext()
 
 			if (!session) {
@@ -1116,67 +1277,107 @@ export function registerAuthenticatedTools(
 			}
 
 			try {
+				const filterEntries: Array<
+					readonly [
+						(
+							| 'artist'
+							| 'release_title'
+							| 'credit'
+							| 'label'
+							| 'genre'
+							| 'style'
+							| 'country'
+							| 'year'
+							| 'format'
+							| 'catno'
+							| 'barcode'
+							| 'track'
+						),
+						string | undefined,
+					]
+				> = [
+					['artist', artist],
+					['release_title', release_title],
+					['credit', credit],
+					['label', label],
+					['genre', genre],
+					['style', style],
+					['country', country],
+					['year', year],
+					['format', format],
+					['catno', catno],
+					['barcode', barcode],
+					['track', track],
+				]
+				const searchOptions: DiscogsDatabaseSearchOptions = { type, page, per_page }
+				let hasStructuredFilter = false
+				for (const [filter, value] of filterEntries) {
+					if (value?.trim()) {
+						searchOptions[filter] = value.trim()
+						hasStructuredFilter = true
+					}
+				}
+				if (!query?.trim() && !hasStructuredFilter) {
+					return {
+						content: [
+							{
+								type: 'text',
+								text: 'A `query` or at least one structured filter is required to search Discogs. Provide a free-text `query` (artist name, album title, catalog number, etc.) or one or more of: artist, release_title, credit, label, genre, style, country, year, format, catno, barcode, track.',
+							},
+						],
+					}
+				}
+
 				// Search the Discogs-wide database.
 				const searchResponse = await client.searchDatabase(
 					query,
 					session.accessToken,
 					session.accessTokenSecret,
-					{ type, per_page },
+					searchOptions,
 					env.DISCOGS_CONSUMER_KEY,
 					env.DISCOGS_CONSUMER_SECRET,
 				)
 
-				// Best-effort: fetch the user's collection and build owned-id sets so
-				// we can mark which results the user already owns. If anything fails,
-				// skip the marker rather than failing the whole tool.
+				// Best-effort ownership check from already-cached data only: the
+				// KV snapshot or a previously fetched complete collection. If
+				// neither is cached, skip the marker rather than triggering a
+				// live full-collection pagination.
 				let ownedMasterIds = new Set<number>()
 				let ownedReleaseIds = new Set<number>()
 				if (cachedClient) {
 					try {
 						const userProfile = sessionProfile(session)
-						const toolStart = Date.now()
-						const TOOL_BUDGET_MS = 105000
-						let collection = await cachedClient.getCompleteCollection(
-							session.numericId,
-							userProfile.username,
-							session.accessToken,
-							session.accessTokenSecret,
-							env.DISCOGS_CONSUMER_KEY,
-							env.DISCOGS_CONSUMER_SECRET,
-							50,
-							110000,
-						)
-						while (collection.partial && Date.now() - toolStart < TOOL_BUDGET_MS - 5000) {
-							const remaining = Math.max(TOOL_BUDGET_MS - (Date.now() - toolStart), 5000)
-							collection = await cachedClient.getCompleteCollection(
-								session.numericId,
-								userProfile.username,
-								session.accessToken,
-								session.accessTokenSecret,
-								env.DISCOGS_CONSUMER_KEY,
-								env.DISCOGS_CONSUMER_SECRET,
-								50,
-								remaining,
-							)
-						}
-						for (const item of collection.releases) {
-							if (item.basic_information.master_id) {
-								ownedMasterIds.add(item.basic_information.master_id)
+						const cachedItems = await cachedClient.getCachedCollectionSnapshot(session.numericId, userProfile.username)
+						if (cachedItems) {
+							for (const item of cachedItems) {
+								if (item.basic_information.master_id) {
+									ownedMasterIds.add(item.basic_information.master_id)
+								}
+								ownedReleaseIds.add(item.id)
 							}
-							ownedReleaseIds.add(item.id)
 						}
 					} catch {
-						// Collection fetch failed — fall through with empty sets.
+						// Cached lookup failed — fall through with empty sets.
 						ownedMasterIds = new Set<number>()
 						ownedReleaseIds = new Set<number>()
 					}
 				}
 
-				const text = formatSearchDiscogsResults(searchResponse, ownedMasterIds, ownedReleaseIds, query, type)
+				const displayLabel = query?.trim()
+					? query.trim()
+					: filterEntries
+							.filter(([, value]) => value?.trim())
+							.map(([filter, value]) => `${filter}="${value?.trim()}"`)
+							.join(', ')
+				const text = formatSearchDiscogsResults(searchResponse, ownedMasterIds, ownedReleaseIds, displayLabel, type)
 				const nextSteps = buildNextSteps([
 					{ tool: 'get_release', args: 'release_id=<ID>', hint: 'expand a hit (use the release ID from the list above)' },
-					{ tool: 'add_to_collection', args: 'release_id=<ID>, folder_id=<FOLDER>', hint: 'add a hit to your collection (call list_folders first if you need a folder_id)' },
-					{ tool: 'search_collection', args: `query="${query}"`, hint: 'cross-reference against what you already own' },
+					{
+						tool: 'add_to_collection',
+						args: 'release_id=<ID>, folder_id=<FOLDER>',
+						hint: 'add a hit to your collection (call list_folders first if you need a folder_id)',
+					},
+					{ tool: 'search_collection', args: `query="${displayLabel}"`, hint: 'cross-reference against what you already own' },
 				])
 				return {
 					content: [{ type: 'text', text: text + nextSteps }],
@@ -1194,7 +1395,8 @@ export function registerAuthenticatedTools(
 	server.registerTool(
 		'get_collection_stats',
 		{
-			description: 'Get comprehensive statistics about your Discogs collection including genre breakdown, decade analysis, format distribution, and ratings.',
+			description:
+				'Get comprehensive statistics about your Discogs collection including genre breakdown, decade analysis, format distribution, and ratings.',
 			annotations: READ_ONLY,
 			inputSchema: z.object({}),
 		},
@@ -1298,6 +1500,16 @@ export function registerAuthenticatedTools(
 					text += `• ${format}: ${count} releases\n`
 				})
 
+				if (Object.keys(stats.labelBreakdown).length > 0) {
+					text += `\n**Top Labels:**\n`
+					const topLabels = Object.entries(stats.labelBreakdown)
+						.sort(([, a], [, b]) => b - a)
+						.slice(0, 5)
+					topLabels.forEach(([label, count]) => {
+						text += `• ${label}: ${count} releases\n`
+					})
+				}
+
 				if (isIncomplete) {
 					text += `\n⚠️ Only ${collectionIndexedItems} of your ${collectionTotalItems} releases have been indexed. Stats above reflect the indexed portion only.`
 				}
@@ -1329,7 +1541,8 @@ export function registerAuthenticatedTools(
 	server.registerTool(
 		'get_recommendations',
 		{
-			description: "Get personalized music recommendations from your collection based on genre, decade, mood, or similarity to other releases. Supports mood-aware filtering with descriptors like 'mellow', 'energetic', 'melancholic'.",
+			description:
+				"Get personalized music recommendations from your collection based on genre, decade, mood, or similarity to other releases. Supports mood-aware filtering with descriptors like 'mellow', 'energetic', 'melancholic'.",
 			annotations: READ_ONLY,
 			inputSchema: z.object({
 				limit: z.number().min(1).max(50).optional().default(10).describe('Number of recommendations to return (1-50)'),
@@ -1538,7 +1751,7 @@ export function registerAuthenticatedTools(
 							const info = release.basic_information
 							info.genres?.forEach((g) => refGenres.add(g.toLowerCase()))
 							info.styles?.forEach((s) => refStyles.add(s.toLowerCase()))
-							info.artists?.forEach((a) => refArtists.add(a.name.toLowerCase()))
+							info.artists?.forEach((a) => refArtists.add(stripDiscogsDisambiguator(a.name).toLowerCase()))
 							if (info.year) {
 								refEraStart = Math.min(refEraStart, info.year)
 								refEraEnd = Math.max(refEraEnd, info.year)
@@ -1572,7 +1785,7 @@ export function registerAuthenticatedTools(
 							}
 
 							// Artist collaboration (bonus)
-							const releaseArtists = (info.artists || []).map((a) => a.name.toLowerCase())
+							const releaseArtists = (info.artists || []).map((a) => stripDiscogsDisambiguator(a.name).toLowerCase())
 							const artistMatches = releaseArtists.filter((a) => refArtists.has(a)).length
 							if (artistMatches > 0) similarityScore += artistMatches * 1
 
@@ -1747,12 +1960,11 @@ export function registerAuthenticatedTools(
 						}
 						text += `   Release ID: ${release.id}\n\n`
 					})
-
 				}
 
 				text += buildNextSteps([
 					{ tool: 'get_release', args: 'release_id=<ID>', hint: 'expand a recommendation using its Release ID' },
-					{ tool: 'get_recommendations', args: 'mood="<descriptor>"', hint: 'try a different mood or context filter' },
+					{ tool: 'get_recommendations', args: 'query="<mood or descriptor>"', hint: 'try a different mood or context filter' },
 					{ tool: 'search_collection', args: 'query="..."', hint: 'free-text search if recommendations missed the mark' },
 				])
 
@@ -1866,7 +2078,8 @@ export function registerAuthenticatedTools(
 	server.registerTool(
 		'list_folders',
 		{
-			description: 'List all folders in your Discogs collection. Shows folder ID, name, and release count for each folder. Folder 0 is "All" (virtual), folder 1 is "Uncategorized" (default).',
+			description:
+				'List all folders in your Discogs collection. Shows folder ID, name, and release count for each folder. Folder 0 is "All" (virtual), folder 1 is "Uncategorized" (default).',
 			annotations: READ_ONLY,
 			inputSchema: z.object({}),
 		},
@@ -1906,7 +2119,11 @@ export function registerAuthenticatedTools(
 					{ tool: 'create_folder', args: 'name="..."', hint: 'add a new folder' },
 					{ tool: 'edit_folder', args: 'folder_id=<ID>, name="..."', hint: 'rename a folder' },
 					{ tool: 'delete_folder', args: 'folder_id=<ID>', hint: 'remove an empty folder' },
-					{ tool: 'move_release', args: 'release_id=<ID>, instance_id=<INSTANCE>, source_folder_id=<FROM>, destination_folder_id=<TO>', hint: 'move a release between folders' },
+					{
+						tool: 'move_release',
+						args: 'release_id=<ID>, instance_id=<INSTANCE>, source_folder_id=<FROM>, destination_folder_id=<TO>',
+						hint: 'move a release between folders',
+					},
 				])
 
 				return {
@@ -1958,7 +2175,11 @@ export function registerAuthenticatedTools(
 				)
 
 				const nextSteps = buildNextSteps([
-					{ tool: 'move_release', args: `release_id=<ID>, instance_id=<INSTANCE>, source_folder_id=<FROM>, destination_folder_id=${folder.id}`, hint: 'move a release into the new folder' },
+					{
+						tool: 'move_release',
+						args: `release_id=<ID>, instance_id=<INSTANCE>, source_folder_id=<FROM>, destination_folder_id=${folder.id}`,
+						hint: 'move a release into the new folder',
+					},
 					{ tool: 'list_folders', args: '', hint: 'see all folders' },
 				])
 				return {
@@ -2016,9 +2237,7 @@ export function registerAuthenticatedTools(
 					env.DISCOGS_CONSUMER_SECRET,
 				)
 
-				const nextSteps = buildNextSteps([
-					{ tool: 'list_folders', args: '', hint: 'confirm the rename' },
-				])
+				const nextSteps = buildNextSteps([{ tool: 'list_folders', args: '', hint: 'confirm the rename' }])
 				return {
 					content: [
 						{
@@ -2040,7 +2259,8 @@ export function registerAuthenticatedTools(
 	server.registerTool(
 		'delete_folder',
 		{
-			description: 'Delete a folder from your Discogs collection. The folder must be empty (no releases). Cannot delete system folders (All or Uncategorized).',
+			description:
+				'Delete a folder from your Discogs collection. The folder must be empty (no releases). Cannot delete system folders (All or Uncategorized).',
 			annotations: DESTRUCTIVE_WRITE,
 			inputSchema: z.object({
 				folder_id: z.number().min(2).describe('ID of the folder to delete (must be 2 or higher — system folders cannot be deleted)'),
@@ -2072,9 +2292,7 @@ export function registerAuthenticatedTools(
 					env.DISCOGS_CONSUMER_SECRET,
 				)
 
-				const nextSteps = buildNextSteps([
-					{ tool: 'list_folders', args: '', hint: 'confirm the deletion' },
-				])
+				const nextSteps = buildNextSteps([{ tool: 'list_folders', args: '', hint: 'confirm the deletion' }])
 				return {
 					content: [
 						{
@@ -2096,7 +2314,8 @@ export function registerAuthenticatedTools(
 	server.registerTool(
 		'add_to_collection',
 		{
-			description: 'Add a release to a folder in your Discogs collection. If no folder is specified, adds to the Uncategorized folder (ID 1).',
+			description:
+				'Add a release to a folder in your Discogs collection. If no folder is specified, adds to the Uncategorized folder (ID 1).',
 			annotations: ADDITIVE_WRITE,
 			inputSchema: z.object({
 				release_id: z.number().describe('The Discogs release ID to add'),
@@ -2131,7 +2350,11 @@ export function registerAuthenticatedTools(
 				)
 
 				const nextSteps = buildNextSteps([
-					{ tool: 'rate_release', args: `instance_id=${result.instance_id}, folder_id=${folder_id}, rating=1..5`, hint: 'rate the release you just added' },
+					{
+						tool: 'rate_release',
+						args: `instance_id=${result.instance_id}, folder_id=${folder_id}, rating=1..5`,
+						hint: 'rate the release you just added',
+					},
 					{ tool: 'list_custom_fields', args: '', hint: 'see custom fields you can fill in for this release' },
 					{ tool: 'get_release', args: `release_id=${release_id}`, hint: 'pull tracklist and full metadata for the release' },
 				])
@@ -2156,7 +2379,8 @@ export function registerAuthenticatedTools(
 	server.registerTool(
 		'remove_from_collection',
 		{
-			description: 'Remove a specific release instance from a folder in your Discogs collection. Use search_collection to find the instance_id for a release.',
+			description:
+				'Remove a specific release instance from a folder in your Discogs collection. Use search_collection to find the instance_id for a release.',
 			annotations: DESTRUCTIVE_WRITE,
 			inputSchema: z.object({
 				folder_id: z.number().describe('Folder ID containing the release'),
@@ -2217,7 +2441,8 @@ export function registerAuthenticatedTools(
 	server.registerTool(
 		'move_release',
 		{
-			description: 'Move a release instance to a different folder in your Discogs collection. Use search_collection to find release and instance IDs, and list_folders to see available folders.',
+			description:
+				'Move a release instance to a different folder in your Discogs collection. Use search_collection to find release and instance IDs, and list_folders to see available folders.',
 			annotations: ADDITIVE_WRITE,
 			inputSchema: z.object({
 				folder_id: z.number().describe('Current folder ID containing the release'),
@@ -2256,7 +2481,11 @@ export function registerAuthenticatedTools(
 				)
 
 				const nextSteps = buildNextSteps([
-					{ tool: 'rate_release', args: `instance_id=${instance_id}, folder_id=${target_folder_id}, rating=1..5`, hint: 'rate the release in its new folder' },
+					{
+						tool: 'rate_release',
+						args: `instance_id=${instance_id}, folder_id=${target_folder_id}, rating=1..5`,
+						hint: 'rate the release in its new folder',
+					},
 					{ tool: 'list_folders', args: '', hint: 'see updated folder counts' },
 				])
 				return {
@@ -2280,7 +2509,8 @@ export function registerAuthenticatedTools(
 	server.registerTool(
 		'rate_release',
 		{
-			description: 'Rate a release in your Discogs collection from 0 (no rating) to 5 stars. Use search_collection to find release and instance IDs.',
+			description:
+				'Rate a release in your Discogs collection from 0 (no rating) to 5 stars. Use search_collection to find release and instance IDs.',
 			annotations: ADDITIVE_WRITE,
 			inputSchema: z.object({
 				folder_id: z.number().describe('Folder ID containing the release'),
@@ -2344,7 +2574,8 @@ export function registerAuthenticatedTools(
 	server.registerTool(
 		'list_custom_fields',
 		{
-			description: 'List all custom fields defined in your Discogs collection. Custom fields allow you to add metadata like notes, tags, or categories to releases.',
+			description:
+				'List all custom fields defined in your Discogs collection. Custom fields allow you to add metadata like notes, tags, or categories to releases.',
 			annotations: READ_ONLY,
 			inputSchema: z.object({}),
 		},
@@ -2394,7 +2625,11 @@ export function registerAuthenticatedTools(
 				}
 
 				text += buildNextSteps([
-					{ tool: 'edit_custom_field', args: 'release_id=<ID>, instance_id=<INSTANCE>, folder_id=<FOLDER>, field_id=<FIELD>, value="..."', hint: 'set a custom field value on a release instance' },
+					{
+						tool: 'edit_custom_field',
+						args: 'release_id=<ID>, instance_id=<INSTANCE>, folder_id=<FOLDER>, field_id=<FIELD>, value="..."',
+						hint: 'set a custom field value on a release instance',
+					},
 				])
 
 				return {
@@ -2413,7 +2648,8 @@ export function registerAuthenticatedTools(
 	server.registerTool(
 		'edit_custom_field',
 		{
-			description: 'Set a custom field value on a release in your Discogs collection. Use list_custom_fields to see available fields and their IDs. For dropdown fields, the value must match one of the defined options.',
+			description:
+				'Set a custom field value on a release in your Discogs collection. Use list_custom_fields to see available fields and their IDs. For dropdown fields, the value must match one of the defined options.',
 			annotations: DESTRUCTIVE_WRITE,
 			inputSchema: z.object({
 				folder_id: z.number().describe('Folder ID containing the release'),
@@ -2485,7 +2721,13 @@ export function registerAuthenticatedTools(
 			annotations: READ_ONLY,
 			inputSchema: z.object({
 				page: z.number().min(1).optional().default(1).describe('Page number (default: 1). Ignored when a filter is given'),
-				per_page: z.number().min(1).max(100).optional().default(50).describe('Items per page, max 100 (default: 50). Ignored when a filter is given'),
+				per_page: z
+					.number()
+					.min(1)
+					.max(100)
+					.optional()
+					.default(50)
+					.describe('Items per page, max 100 (default: 50). Ignored when a filter is given'),
 				notes_contains: z.string().min(1).optional().describe('Only wants whose notes contain this text (case-insensitive)'),
 				min_rating: z.number().int().min(1).max(5).optional().describe('Only wants rated at least this (1–5)'),
 			}),
@@ -2630,10 +2872,7 @@ export function registerAuthenticatedTools(
 			annotations: READ_ONLY,
 			inputSchema: z.object({
 				release_ids: z.array(z.number().int().positive()).min(1).max(50).describe('Discogs release IDs to check (1–50)'),
-				currency: z
-					.enum(DISCOGS_CURRENCIES)
-					.optional()
-					.describe("Currency for prices (default: the user's Discogs currency setting)"),
+				currency: z.enum(DISCOGS_CURRENCIES).optional().describe("Currency for prices (default: the user's Discogs currency setting)"),
 			}),
 		},
 		async ({ release_ids, currency }) => {

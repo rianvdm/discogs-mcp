@@ -107,6 +107,18 @@ describe('searchIndex', () => {
 		expect(top3.some((id) => genesisIds.includes(id))).toBe(true)
 	})
 
+	it('toIndexable strips a trailing numeric disambiguator from artist names', () => {
+		const item = release({ id: 42, title: 'Abacab', artist: 'Genesis (3)', genres: ['Rock'], styles: ['Pop Rock'] })
+		expect(toIndexable(item).artist).toBe('Genesis')
+		expect(toIndexable(item).artist).not.toContain('(3)')
+	})
+
+	it('querying "genesis" matches an artist stored as "Genesis (3)"', () => {
+		const item = release({ id: 42, title: 'Abacab', artist: 'Genesis (3)', genres: ['Rock'], styles: ['Pop Rock'] })
+		const scores = searchIndex(buildIndex([item]), 'genesis')
+		expect(scores.has(indexableId(item))).toBe(true)
+	})
+
 	it('toIndexable produces a stable id keyed by release_id and instance_id', () => {
 		const item = fixture[0]
 		expect(toIndexable(item).id).toBe(`${item.id}:${item.instance_id}`)

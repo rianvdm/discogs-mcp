@@ -21,9 +21,11 @@ import {
 	type DiscogsWant,
 	type DiscogsWantlistResponse,
 	type DiscogsMarketplaceStats,
+	type DiscogsDatabaseSearchOptions,
 } from './discogs'
 import type { ExecutionContext } from '@cloudflare/workers-types'
 import { SmartCache, CacheKeys, createDiscogsCache } from '../utils/cache'
+import { stripDiscogsDisambiguator } from '../utils/discogsNormalize'
 import type { RateLimiterStub } from '../rate-limiter/types'
 import { snapshotKey } from '../sync/keys'
 import type { SnapshotBlob } from '../sync/types'
@@ -183,19 +185,36 @@ export class CachedDiscogsClient {
 	 * Search Discogs database with basic caching
 	 */
 	async searchDatabase(
-		query: string,
+		query: string | undefined,
 		accessToken: string,
 		accessTokenSecret?: string,
-		options: {
-			type?: 'release' | 'master' | 'artist' | 'label'
-			page?: number
-			per_page?: number
-		} = {},
+		options: DiscogsDatabaseSearchOptions = {},
 		consumerKey?: string,
 		consumerSecret?: string,
 	): Promise<DiscogsSearchResponse> {
 		// Database searches are cached for shorter time since they may return different results
-		const cacheKey = `${query}:${options.type || 'all'}:${options.page || 1}:${options.per_page || 50}`
+		const structuredFilters = [
+			'artist',
+			'release_title',
+			'credit',
+			'label',
+			'genre',
+			'style',
+			'country',
+			'year',
+			'format',
+			'catno',
+			'barcode',
+			'track',
+		] as const
+		const filterParts: string[] = []
+		for (const filter of [...structuredFilters].sort()) {
+			const value = options[filter]?.trim()
+			if (value) filterParts.push(`${filter}=${encodeURIComponent(value)}`)
+		}
+		const cacheKey = `${encodeURIComponent(query?.trim() ?? '')}:${options.type || 'all'}:${options.page || 1}:${options.per_page || 50}${
+			filterParts.length ? `:${filterParts.join('&')}` : ''
+		}`
 
 		return this.cache.getOrFetch(
 			'searches',
@@ -324,6 +343,35 @@ export class CachedDiscogsClient {
 	}
 
 	/**
+	 * Read the user's collection only from already-cached data: the KV
+	 * snapshot written by the sync, or a previously fetched complete
+	 * collection. Returns null when neither is cached. Never calls the
+	 * Discogs API, so ownership checks stay free of live pagination.
+	 */
+	async getCachedCollectionSnapshot(numericId: string, username: string): Promise<DiscogsCollectionItem[] | null> {
+		try {
+			const raw = await this.cache.getKV().get(snapshotKey(numericId))
+			if (raw) {
+				const snapshot = JSON.parse(raw) as SnapshotBlob
+				if (snapshot && Array.isArray(snapshot.items)) {
+					return snapshot.items
+				}
+			}
+		} catch {
+			// KV read or parse failure — fall through to the complete-collection cache.
+		}
+		try {
+			const cached = await this.cache.get<DiscogsCollectionResponse>('collections', `${username}:complete:50`)
+			if (cached && Array.isArray(cached.releases)) {
+				return cached.releases
+			}
+		} catch {
+			// Cache read failure — treat as a cold cache.
+		}
+		return null
+	}
+
+	/**
 	 * Fetch the user's complete collection, assembling all paginated pages.
 	 * Used by tools that need to operate on the full collection in-memory
 	 * (search, stats, recommendations). The complete result is cached in KV,
@@ -369,15 +417,7 @@ export class CachedDiscogsClient {
 			}
 		}
 
-		return this.fetchCompleteCollectionLive(
-			username,
-			accessToken,
-			accessTokenSecret,
-			consumerKey,
-			consumerSecret,
-			maxPages,
-			timeBudgetMs,
-		)
+		return this.fetchCompleteCollectionLive(username, accessToken, accessTokenSecret, consumerKey, consumerSecret, maxPages, timeBudgetMs)
 	}
 
 	private async fetchCompleteCollectionLive(
@@ -411,10 +451,7 @@ export class CachedDiscogsClient {
 
 			while (Date.now() - pollStart < POLL_TIMEOUT_MS) {
 				await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS))
-				const polled = await this.cache.get<DiscogsCollectionResponse & { partial?: boolean }>(
-					'collections',
-					cacheKey,
-				)
+				const polled = await this.cache.get<DiscogsCollectionResponse & { partial?: boolean }>('collections', cacheKey)
 				if (polled && !polled.partial) {
 					return polled
 				}
@@ -462,14 +499,7 @@ export class CachedDiscogsClient {
 
 				const batchResults = await Promise.all(
 					batchPages.map((page) =>
-						this.searchCollection(
-							username,
-							accessToken,
-							accessTokenSecret,
-							{ page, per_page: 100 },
-							consumerKey,
-							consumerSecret,
-						),
+						this.searchCollection(username, accessToken, accessTokenSecret, { page, per_page: 100 }, consumerKey, consumerSecret),
 					),
 				)
 
@@ -499,16 +529,12 @@ export class CachedDiscogsClient {
 			// complete-collection level — individual pages are already cached by
 			// searchCollection(), so the next call flies through them and continues.
 			if (timedOut) {
-				console.log(
-					`Partial collection: fetched ${allReleases.length} of ${actualTotalItems} items (time budget exhausted).`,
-				)
+				console.log(`Partial collection: fetched ${allReleases.length} of ${actualTotalItems} items (time budget exhausted).`)
 			} else {
 				await this.cache.set('collections', cacheKey, result)
 
 				if (isTruncated) {
-					console.log(
-						`Collection truncated: indexed ${allReleases.length} of ${actualTotalItems} items (hit ${maxPages}-page limit).`,
-					)
+					console.log(`Collection truncated: indexed ${allReleases.length} of ${actualTotalItems} items (hit ${maxPages}-page limit).`)
 				}
 			}
 
@@ -535,8 +561,14 @@ export class CachedDiscogsClient {
 		timeBudgetMs: number = 35000,
 	): Promise<{ releases: DiscogsCollectionItem[]; partial?: boolean }> {
 		const collection = await this.getCompleteCollection(
-			numericId, username, accessToken, accessTokenSecret, consumerKey, consumerSecret,
-			50, timeBudgetMs,
+			numericId,
+			username,
+			accessToken,
+			accessTokenSecret,
+			consumerKey,
+			consumerSecret,
+			50,
+			timeBudgetMs,
 		)
 		return { releases: collection.releases, partial: collection.partial }
 	}
@@ -579,7 +611,8 @@ export class CachedDiscogsClient {
 			}
 
 			for (const label of release.labels || []) {
-				stats.labelBreakdown[label.name] = (stats.labelBreakdown[label.name] || 0) + 1
+				const labelKey = stripDiscogsDisambiguator(label.name) || label.name
+				stats.labelBreakdown[labelKey] = (stats.labelBreakdown[labelKey] || 0) + 1
 			}
 
 			if (item.rating > 0) {
@@ -671,7 +704,16 @@ export class CachedDiscogsClient {
 		consumerKey: string,
 		consumerSecret: string,
 	): Promise<void> {
-		await this.client.removeFromFolder(username, folderId, releaseId, instanceId, accessToken, accessTokenSecret, consumerKey, consumerSecret)
+		await this.client.removeFromFolder(
+			username,
+			folderId,
+			releaseId,
+			instanceId,
+			accessToken,
+			accessTokenSecret,
+			consumerKey,
+			consumerSecret,
+		)
 		await this.invalidateUserCache(username)
 	}
 
@@ -686,7 +728,17 @@ export class CachedDiscogsClient {
 		consumerKey: string,
 		consumerSecret: string,
 	): Promise<void> {
-		await this.client.editInstance(username, folderId, releaseId, instanceId, changes, accessToken, accessTokenSecret, consumerKey, consumerSecret)
+		await this.client.editInstance(
+			username,
+			folderId,
+			releaseId,
+			instanceId,
+			changes,
+			accessToken,
+			accessTokenSecret,
+			consumerKey,
+			consumerSecret,
+		)
 		await this.invalidateUserCache(username)
 	}
 
@@ -712,7 +764,18 @@ export class CachedDiscogsClient {
 		consumerKey: string,
 		consumerSecret: string,
 	): Promise<void> {
-		await this.client.editCustomFieldValue(username, folderId, releaseId, instanceId, fieldId, value, accessToken, accessTokenSecret, consumerKey, consumerSecret)
+		await this.client.editCustomFieldValue(
+			username,
+			folderId,
+			releaseId,
+			instanceId,
+			fieldId,
+			value,
+			accessToken,
+			accessTokenSecret,
+			consumerKey,
+			consumerSecret,
+		)
 		// No cache invalidation needed — custom fields don't affect collection structure
 	}
 
