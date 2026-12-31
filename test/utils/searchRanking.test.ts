@@ -208,16 +208,24 @@ describe('dedupByMaster', () => {
 		expect(deduped[0].item.ownedFormats).toEqual(['CD', 'Vinyl'])
 	})
 
-	it('fallback merges Genesis and Genesis (3) with same title and year and no master_id', () => {
+	it('keeps Nirvana and Nirvana (2) separate under the dedupByMaster fallback', () => {
 		const items = [
-			release({ id: 30, instance_id: 300, title: 'Abacab', artist: 'Genesis', year: 1981, genres: [], styles: [], formats: ['Vinyl'] }),
-			release({ id: 31, instance_id: 301, title: 'Abacab', artist: 'Genesis (3)', year: 1981, genres: [], styles: [], formats: ['CD'] }),
+			release({ id: 30, title: 'Nevermind', artist: 'Nirvana', year: 1991, genres: [], styles: [] }),
+			release({ id: 31, title: 'Nevermind', artist: 'Nirvana (2)', year: 1991, genres: [], styles: [] }),
 		]
 		const scored = scoreReleases(items, parseSearchQuery('anything'))
 		const deduped = dedupByMaster(scored)
-		expect(deduped).toHaveLength(1)
-		expect(deduped[0].item.ownedFormats).toEqual(expect.arrayContaining(['Vinyl', 'CD']))
-		expect(deduped[0].item.mergedInstanceIds).toEqual(expect.arrayContaining([300, 301]))
+		expect(deduped).toHaveLength(2)
+	})
+
+	it('keeps Live and Live (2) separate under the dedupByMaster fallback', () => {
+		const items = [
+			release({ id: 32, title: 'Live', artist: 'Band', year: 1975, genres: [], styles: [] }),
+			release({ id: 33, title: 'Live (2)', artist: 'Band', year: 1975, genres: [], styles: [] }),
+		]
+		const scored = scoreReleases(items, parseSearchQuery('anything'))
+		const deduped = dedupByMaster(scored)
+		expect(deduped).toHaveLength(2)
 	})
 
 	it('does not merge different master_ids with same artist+title', () => {

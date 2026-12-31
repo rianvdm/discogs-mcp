@@ -71,6 +71,26 @@ describe('search_discogs', () => {
 		expect(call[3]).toMatchObject({ type: 'master', page: 2, per_page: 10, artist: 'Miles Davis', year: '1959' })
 		expect(text).toContain('artist="Miles Davis"')
 		expect(text).toContain('(page 1 of 3)')
+		const nextStepLine = text.split('\n').find((line) => line.includes('search_collection('))
+		expect(nextStepLine).toContain('search_collection(query="Miles Davis")')
+		expect(nextStepLine).not.toContain('artist=')
+	})
+
+	it('suggests search_collection by release_title for filter-only searches', async () => {
+		vi.spyOn(DiscogsClient.prototype, 'searchDatabase').mockResolvedValue(fakeResponse())
+
+		const text = await callSearchDiscogs(new Map(), { release_title: 'Kind of Blue', country: 'US' })
+
+		const nextStepLine = text.split('\n').find((line) => line.includes('search_collection('))
+		expect(nextStepLine).toContain('search_collection(query="Kind of Blue")')
+	})
+
+	it('omits search_collection from Next steps for barcode-only filter searches', async () => {
+		vi.spyOn(DiscogsClient.prototype, 'searchDatabase').mockResolvedValue(fakeResponse())
+
+		const text = await callSearchDiscogs(new Map(), { barcode: '07464081632', type: 'release' })
+
+		expect(text).not.toContain('search_collection(')
 	})
 
 	it('returns guidance without calling Discogs when neither query nor filters are given', async () => {
@@ -95,6 +115,8 @@ describe('search_discogs', () => {
 		const text = await callSearchDiscogs(store, { query: 'Kind of Blue' })
 
 		expect(text).toContain('✓ in your collection')
+		expect(text).not.toContain('Collection ownership was not checked')
+		expect(text).not.toContain('refresh_collection')
 		expect(searchCollectionSpy).not.toHaveBeenCalled()
 	})
 
@@ -105,6 +127,8 @@ describe('search_discogs', () => {
 		const text = await callSearchDiscogs(new Map(), { query: 'Kind of Blue' })
 
 		expect(text).not.toContain('✓ in your collection')
+		expect(text).toContain('Collection ownership was not checked')
+		expect(text).toContain('refresh_collection')
 		expect(searchCollectionSpy).not.toHaveBeenCalled()
 	})
 })

@@ -33,12 +33,10 @@ export function resolveDiscogsMarkup(raw: string): ResolvedMarkup {
 	})
 
 	text = text.replace(/\[url=[^\]]*\]([^[\]]*?)\[\/url\]/gi, (_match, label: string) => label)
-	text = text.replace(/\[(?:url=[^\]]*|\/url)\]/gi, '')
+	text = text.replace(/\[(?:url=[^\]]*|url|\/url)\]/gi, '')
 	text = text.replace(/\[(?:quote=[^\]]*|quote|\/quote)\]/gi, '')
 
 	text = text.replace(/\[(?:b|i|u|\/b|\/i|\/u)\]/gi, '')
-
-	text = text.replace(/\bDO NOT USE\b/gi, '')
 
 	text = text.replace(/([^a-zA-Z0-9])\1{3,}/g, '$1$1')
 

@@ -4,10 +4,10 @@ import { describe, expect, it } from 'vitest'
 import { formatSearchDiscogsResults } from '../../src/utils/searchDiscogsFormatter'
 import type { DiscogsSearchResponse } from '../../src/clients/discogs'
 
-function fakeResult(id: number, title: string): DiscogsSearchResponse['results'][number] {
+function fakeResult(id: number, title: string, type: 'master' | 'release' | 'artist' | 'label' = 'master'): DiscogsSearchResponse['results'][number] {
 	return {
 		id,
-		type: 'master',
+		type,
 		title,
 		year: 2000,
 		format: ['Vinyl'],
@@ -62,5 +62,33 @@ describe('formatSearchDiscogsResults pagination', () => {
 		const output = formatSearchDiscogsResults(response, new Set(), new Set(), 'album', 'master')
 		expect(output).toContain('(page 2 of 5)')
 		expect(output).toContain('Pass page: 3')
+	})
+})
+
+describe('formatSearchDiscogsResults ownership note', () => {
+	it('emits the ownership-not-checked note mentioning refresh_collection for master and release results', () => {
+		for (const type of ['master', 'release'] as const) {
+			const response = fakeResponse([fakeResult(1, 'Album', type)])
+			const output = formatSearchDiscogsResults(response, new Set(), new Set(), 'album', type, false)
+			expect(output).toContain('Collection ownership was not checked')
+			expect(output).toContain('refresh_collection')
+		}
+	})
+
+	it('omits the note when results contain only artist and label items', () => {
+		const response = fakeResponse([fakeResult(1, 'Nirvana', 'artist'), fakeResult(2, 'Atlantic', 'label')])
+		const output = formatSearchDiscogsResults(response, new Set(), new Set(), 'nirvana', 'artist', false)
+		expect(output).not.toContain('Collection ownership was not checked')
+		expect(output).not.toContain('refresh_collection')
+	})
+
+	it('omits the note when ownershipChecked is true or omitted', () => {
+		for (const type of ['master', 'release'] as const) {
+			const response = fakeResponse([fakeResult(1, 'Album', type)])
+			const explicit = formatSearchDiscogsResults(response, new Set(), new Set(), 'album', type, true)
+			const defaulted = formatSearchDiscogsResults(response, new Set(), new Set(), 'album', type)
+			expect(explicit).not.toContain('Collection ownership was not checked')
+			expect(defaulted).not.toContain('Collection ownership was not checked')
+		}
 	})
 })

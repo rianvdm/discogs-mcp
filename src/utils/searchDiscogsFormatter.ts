@@ -2,7 +2,11 @@ import type { DiscogsSearchResponse } from '../clients/discogs.js'
 
 type SearchResult = DiscogsSearchResponse['results'][number]
 
-function isOwned(result: SearchResult, ownedMasterIds: Set<number>, ownedReleaseIds: Set<number>): boolean {
+function isOwned(
+	result: SearchResult,
+	ownedMasterIds: Set<number>,
+	ownedReleaseIds: Set<number>,
+): boolean {
 	if (result.type === 'master') {
 		// For a master result, the match signal is "user owns any pressing of this canonical album".
 		// A Discogs master search result exposes its own id as the master_id.
@@ -39,6 +43,7 @@ export function formatSearchDiscogsResults(
 	ownedReleaseIds: Set<number>,
 	query: string,
 	type: string,
+	ownershipChecked = true,
 ): string {
 	if (response.results.length === 0) {
 		return `No results found for "${query}" (type: ${type}).\n\nTry a broader query, a different type ('release', 'master', 'artist', or 'label'), or use search_collection if you're looking in your own collection.`
@@ -52,5 +57,10 @@ export function formatSearchDiscogsResults(
 		response.pagination.page < response.pagination.pages
 			? `\n\n**Pagination:** Pass page: ${response.pagination.page + 1} to see more.`
 			: ''
-	return `${header}\n\n${lines.join('\n\n')}${tip}${paginationHint}`
+	const hasOwnableResult = response.results.some((r) => r.type === 'release' || r.type === 'master')
+	const ownershipNote =
+		!ownershipChecked && hasOwnableResult
+			? `\n\n**Note:** Collection ownership was not checked because no cached collection snapshot is available. Run \`refresh_collection\` to cache your collection so owned items can be marked.`
+			: ''
+	return `${header}\n\n${lines.join('\n\n')}${tip}${paginationHint}${ownershipNote}`
 }

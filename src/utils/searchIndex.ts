@@ -10,7 +10,6 @@
 
 import MiniSearch from 'minisearch'
 import type { DiscogsCollectionItem } from '../clients/discogs'
-import { stripDiscogsDisambiguator } from './discogsNormalize'
 
 /**
  * Index document. One per (release_id, instance_id) pair so multiple owned
@@ -49,7 +48,22 @@ const FIELD_BOOSTS: Record<string, number> = {
  * Applied to BOTH indexing and querying so the index doesn't store these
  * tokens and the query doesn't search for them.
  */
-const STOP_WORDS = new Set(['a', 'an', 'and', 'at', 'by', 'for', 'from', 'in', 'of', 'on', 'or', 'the', 'to', 'with'])
+const STOP_WORDS = new Set([
+	'a',
+	'an',
+	'and',
+	'at',
+	'by',
+	'for',
+	'from',
+	'in',
+	'of',
+	'on',
+	'or',
+	'the',
+	'to',
+	'with',
+])
 
 function processTerm(term: string): string | null {
 	const lower = term.toLowerCase()
@@ -67,7 +81,7 @@ export function toIndexable(item: DiscogsCollectionItem): IndexableRelease {
 		release_id: item.id,
 		instance_id: item.instance_id,
 		title: info.title ?? '',
-		artist: (info.artists ?? []).map((a) => stripDiscogsDisambiguator(a.name)).join(' '),
+		artist: (info.artists ?? []).map((a) => a.name).join(' '),
 		genres: (info.genres ?? []).join(' '),
 		styles: (info.styles ?? []).join(' '),
 		formats: (info.formats ?? []).map((f) => f.name).join(' '),
@@ -91,7 +105,10 @@ export function buildIndex(items: DiscogsCollectionItem[]): MiniSearch<Indexable
  * matter to the caller. Empty queries return an empty Map; the caller should
  * fall back to a non-relevance sort.
  */
-export function searchIndex(index: MiniSearch<IndexableRelease>, query: string): Map<string, number> {
+export function searchIndex(
+	index: MiniSearch<IndexableRelease>,
+	query: string,
+): Map<string, number> {
 	const trimmed = query.trim()
 	if (!trimmed) return new Map()
 	const results = index.search(trimmed, {

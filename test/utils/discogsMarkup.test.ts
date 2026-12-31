@@ -34,9 +34,13 @@ describe('resolveDiscogsMarkup', () => {
 		expect(resolveDiscogsMarkup('[b]Bold[/b] [i]Italic[/i] [u]Under[/u]').text).toBe('Bold Italic Under')
 	})
 
-	it('removes DO NOT USE directives and collapses repeated characters', () => {
-		const result = resolveDiscogsMarkup('DO NOT USE this entry!!!!')
-		expect(result.text).toBe('this entry!!')
+	it('resolves a bare [url] tag to its target with no stray tag left behind', () => {
+		expect(resolveDiscogsMarkup('[url]http://example.com[/url]').text).toBe('http://example.com')
+	})
+
+	it('preserves ordinary sentences and collapses repeated punctuation', () => {
+		expect(resolveDiscogsMarkup('Do not use harsh chemicals on this record.').text).toBe('Do not use harsh chemicals on this record.')
+		expect(resolveDiscogsMarkup('this entry!!!!').text).toBe('this entry!!')
 	})
 
 	it('normalizes blank lines and returns empty input safely', () => {

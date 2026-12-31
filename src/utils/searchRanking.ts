@@ -8,7 +8,6 @@
 import type { DiscogsCollectionItem } from '../clients/discogs'
 import type { ParsedQuery } from './searchQueryParser'
 import { indexableId } from './searchIndex'
-import { stripDiscogsDisambiguator } from './discogsNormalize'
 
 export interface ScoredRelease {
 	item: DiscogsCollectionItem
@@ -36,7 +35,12 @@ export interface ScoredDedupedRelease {
  */
 function releaseText(item: DiscogsCollectionItem): string {
 	const info = item.basic_information
-	const parts = [info.title, ...(info.artists?.map((a) => a.name) || []), ...(info.genres || []), ...(info.styles || [])]
+	const parts = [
+		info.title,
+		...(info.artists?.map((a) => a.name) || []),
+		...(info.genres || []),
+		...(info.styles || []),
+	]
 	return parts.join(' ').toLowerCase()
 }
 
@@ -55,7 +59,9 @@ export function releaseMatchesTerm(item: DiscogsCollectionItem, term: string): b
 export function scoreReleases(items: DiscogsCollectionItem[], parsed: ParsedQuery): ScoredRelease[] {
 	const suggestedSet =
 		parsed.isMoodQuery && parsed.moodAnalysis
-			? new Set([...parsed.moodAnalysis.suggestedGenres, ...parsed.moodAnalysis.suggestedStyles].map((s) => s.toLowerCase()))
+			? new Set(
+					[...parsed.moodAnalysis.suggestedGenres, ...parsed.moodAnalysis.suggestedStyles].map((s) => s.toLowerCase()),
+				)
 			: null
 
 	return items.map((item) => {
@@ -78,7 +84,8 @@ export function scoreReleases(items: DiscogsCollectionItem[], parsed: ParsedQuer
 		}
 
 		const explicitMatch =
-			parsed.explicitGenreTerms.length === 0 || parsed.explicitGenreTerms.every((term) => releaseMatchesTerm(item, term))
+			parsed.explicitGenreTerms.length === 0 ||
+			parsed.explicitGenreTerms.every((term) => releaseMatchesTerm(item, term))
 
 		return { item, moodScore, explicitMatch }
 	})
@@ -89,7 +96,7 @@ export function scoreReleases(items: DiscogsCollectionItem[], parsed: ParsedQuer
  * Lowercase, strip non-word-or-space, collapse whitespace.
  */
 function normalize(s: string): string {
-	return stripDiscogsDisambiguator(s)
+	return s
 		.toLowerCase()
 		.replace(/[^\w\s]/g, '')
 		.replace(/\s+/g, ' ')
@@ -208,11 +215,15 @@ export function sortScoredReleases(
 	const copy = [...deduped]
 
 	if (parsed.hasRecent) {
-		copy.sort((a, b) => new Date(b.item.date_added).getTime() - new Date(a.item.date_added).getTime())
+		copy.sort(
+			(a, b) => new Date(b.item.date_added).getTime() - new Date(a.item.date_added).getTime(),
+		)
 		return copy.map((s) => s.item)
 	}
 	if (parsed.hasOld) {
-		copy.sort((a, b) => new Date(a.item.date_added).getTime() - new Date(b.item.date_added).getTime())
+		copy.sort(
+			(a, b) => new Date(a.item.date_added).getTime() - new Date(b.item.date_added).getTime(),
+		)
 		return copy.map((s) => s.item)
 	}
 
@@ -316,7 +327,9 @@ export function applySearchPipeline(
 	const filtered =
 		options.relevanceScores || parsed.explicitGenreTerms.length === 0
 			? items
-			: items.filter((item) => parsed.explicitGenreTerms.every((term) => releaseMatchesTerm(item, term)))
+			: items.filter((item) =>
+					parsed.explicitGenreTerms.every((term) => releaseMatchesTerm(item, term)),
+				)
 
 	const scored = scoreReleases(filtered, parsed)
 	// Dedup is opt-in. Default keeps every owned pressing as a distinct row

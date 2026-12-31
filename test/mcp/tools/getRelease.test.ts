@@ -72,6 +72,21 @@ describe('get_release', () => {
 		expect(text).toContain('- label: Columbia')
 	})
 
+	it('strips disambiguators for display but keeps full names in Next steps', async () => {
+		vi.spyOn(DiscogsClient.prototype, 'getRelease').mockResolvedValue({
+			...release,
+			extraartists: [{ name: 'Miles Davis (2)', role: 'Producer' }],
+		})
+
+		const text = await callGetRelease()
+
+		expect(text).toContain('**Miles Davis - Kind of Blue**')
+		expect(text).toContain('- Miles Davis — Producer')
+		expect(text).not.toContain('- Miles Davis (2) — Producer')
+		expect(text).toContain('`search_discogs(query="Miles Davis (2)", type="master")`')
+		expect(text).toContain('`search_collection(query="Miles Davis (2)")`')
+	})
+
 	it('omits the Released line when it repeats the year', async () => {
 		vi.spyOn(DiscogsClient.prototype, 'getRelease').mockResolvedValue({ ...release, released: '1959' })
 

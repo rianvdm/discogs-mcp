@@ -1,7 +1,7 @@
-// ABOUTME: Tests for Discogs name normalization helpers.
-// ABOUTME: Covers disambiguator stripping and Unicode folding for artist and label names.
+// ABOUTME: Tests for stripDiscogsDisambiguator, the display-only Discogs name helper.
+// ABOUTME: Covers removal of trailing numeric disambiguators like " (2)".
 import { describe, expect, it } from 'vitest'
-import { normalizeDiscogsName, stripDiscogsDisambiguator } from '../../src/utils/discogsNormalize'
+import { stripDiscogsDisambiguator } from '../../src/utils/discogsNormalize'
 
 describe('stripDiscogsDisambiguator', () => {
 	it('removes a trailing numeric disambiguator', () => {
@@ -19,29 +19,5 @@ describe('stripDiscogsDisambiguator', () => {
 
 	it('trims surrounding whitespace', () => {
 		expect(stripDiscogsDisambiguator('  Miles Davis (2)  ')).toBe('Miles Davis')
-	})
-})
-
-describe('normalizeDiscogsName', () => {
-	it('folds accented characters to ASCII', () => {
-		expect(normalizeDiscogsName('Beyoncé')).toBe('beyonce')
-		expect(normalizeDiscogsName('Café del Mar')).toBe('cafe del mar')
-	})
-
-	it('lowercases and strips disambiguators', () => {
-		expect(normalizeDiscogsName('Miles Davis (2)')).toBe('miles davis')
-		expect(normalizeDiscogsName('MILES DAVIS')).toBe('miles davis')
-	})
-
-	it('removes punctuation and collapses whitespace', () => {
-		expect(normalizeDiscogsName("  The  Beatles'   Greatest! ")).toBe('the beatles greatest')
-	})
-
-	it('preserves hyphens and underscores', () => {
-		expect(normalizeDiscogsName('The_Beatles - Remasters')).toBe('the_beatles - remasters')
-	})
-
-	it('produces the same key for disambiguated variants', () => {
-		expect(normalizeDiscogsName('Blue Note (2)')).toBe(normalizeDiscogsName('Blue Note'))
 	})
 })

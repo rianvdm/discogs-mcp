@@ -689,12 +689,12 @@ exports[`createMcpServer registration > advertises the expected tool catalogue 1
           "type": "string",
         },
         "barcode": {
-          "description": "Filter by barcode.",
+          "description": "Filter by barcode (applies to releases — pass type: "release" when filtering by barcode).",
           "minLength": 1,
           "type": "string",
         },
         "catno": {
-          "description": "Filter by catalog number.",
+          "description": "Filter by catalog number (applies to releases — pass type: "release" when filtering by catalog number).",
           "minLength": 1,
           "type": "string",
         },

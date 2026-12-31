@@ -2,7 +2,6 @@
 
 import { DiscogsAuth } from '../auth/discogs'
 import { hasMoodContent, analyzeMoodQuery } from '../utils/moodMapping'
-import { stripDiscogsDisambiguator } from '../utils/discogsNormalize'
 import { rateLimitedFetch } from '../rate-limiter/client'
 import type { RateLimiterStub, RequestPriority } from '../rate-limiter/types'
 
@@ -372,22 +371,24 @@ export class DiscogsClient {
 		// Extract temporal terms that should affect sorting rather than filtering
 		const temporalTerms = ['recent', 'recently', 'new', 'newest', 'latest', 'old', 'oldest', 'earliest']
 		const queryWords = query.split(/\s+/)
-		const hasRecent = queryWords.some((word) => ['recent', 'recently', 'new', 'newest', 'latest'].includes(word))
-		const hasOld = queryWords.some((word) => ['old', 'oldest', 'earliest'].includes(word))
+		const hasRecent = queryWords.some(word => ['recent', 'recently', 'new', 'newest', 'latest'].includes(word))
+		const hasOld = queryWords.some(word => ['old', 'oldest', 'earliest'].includes(word))
 
 		// Remove temporal terms from the actual search query
-		const filteredQuery = queryWords.filter((word) => !temporalTerms.includes(word)).join(' ')
+		const filteredQuery = queryWords
+			.filter(word => !temporalTerms.includes(word))
+			.join(' ')
 
 		// Determine sorting based on temporal terms
 		let sortBy: 'added' | 'artist' | 'title' | 'year' = options.sort || 'added'
 		let sortOrder: 'asc' | 'desc' = options.sort_order || 'desc'
 
 		if (hasRecent) {
-			sortBy = 'added' // Sort by date added
-			sortOrder = 'desc' // Most recent first
+			sortBy = 'added'  // Sort by date added
+			sortOrder = 'desc'  // Most recent first
 		} else if (hasOld) {
-			sortBy = 'added' // Sort by date added
-			sortOrder = 'asc' // Oldest first
+			sortBy = 'added'  // Sort by date added
+			sortOrder = 'asc'   // Oldest first
 		}
 
 		// Fetch all collection items (we need to paginate through all pages)
@@ -452,9 +453,7 @@ export class DiscogsClient {
 
 					// Search in label names and catalog numbers
 					const labelMatch =
-						release.labels?.some(
-							(label) => label.name.toLowerCase().includes(filteredQuery) || label.catno.toLowerCase().includes(filteredQuery),
-						) || false
+						release.labels?.some((label) => label.name.toLowerCase().includes(filteredQuery) || label.catno.toLowerCase().includes(filteredQuery)) || false
 
 					// Search in formats
 					const formatMatch = release.formats?.some((format) => format.name.toLowerCase().includes(filteredQuery)) || false
@@ -520,59 +519,20 @@ export class DiscogsClient {
 
 				// Check if this looks like a genre/style or mood query
 				const genreStyleTerms = [
-					'ambient',
-					'drone',
-					'progressive',
-					'rock',
-					'jazz',
-					'blues',
-					'electronic',
-					'techno',
-					'house',
-					'metal',
-					'punk',
-					'folk',
-					'country',
-					'classical',
-					'hip',
-					'hop',
-					'rap',
-					'soul',
-					'funk',
-					'disco',
-					'reggae',
-					'ska',
-					'indie',
-					'alternative',
-					'psychedelic',
-					'experimental',
-					'avant-garde',
-					'minimal',
-					'downtempo',
-					'chillout',
-					'trance',
-					'dubstep',
-					'garage',
-					'post-rock',
-					'post-punk',
-					'new wave',
-					'synthpop',
-					'industrial',
-					'gothic',
-					'darkwave',
-					'shoegaze',
-					'grunge',
-					'hardcore',
+					'ambient', 'drone', 'progressive', 'rock', 'jazz', 'blues', 'electronic', 'techno', 'house',
+					'metal', 'punk', 'folk', 'country', 'classical', 'hip', 'hop', 'rap', 'soul', 'funk', 'disco',
+					'reggae', 'ska', 'indie', 'alternative', 'psychedelic', 'experimental', 'avant-garde',
+					'minimal', 'downtempo', 'chillout', 'trance', 'dubstep', 'garage', 'post-rock', 'post-punk',
+					'new wave', 'synthpop', 'industrial', 'gothic', 'darkwave', 'shoegaze', 'grunge', 'hardcore'
 				]
 
 				// Check if this is a mood-based query that should use different filtering logic
 				const isMoodQuery = hasMoodContent(filteredQuery)
 
-				const isGenreStyleQuery = nonDecadeTerms.some(
-					(term) =>
-						genreStyleTerms.includes(term.toLowerCase()) ||
-						release.genres?.some((g) => g.toLowerCase() === term.toLowerCase()) ||
-						release.styles?.some((s) => s.toLowerCase() === term.toLowerCase()),
+				const isGenreStyleQuery = nonDecadeTerms.some(term =>
+					genreStyleTerms.includes(term.toLowerCase()) ||
+					release.genres?.some(g => g.toLowerCase() === term.toLowerCase()) ||
+					release.styles?.some(s => s.toLowerCase() === term.toLowerCase())
 				)
 
 				// Check non-decade terms using OR logic for genre/style/mood queries, AND logic for others
@@ -585,15 +545,15 @@ export class DiscogsClient {
 					if (isMoodQuery) {
 						const moodAnalysis = analyzeMoodQuery(filteredQuery)
 						if (moodAnalysis.confidence >= 0.3) {
-							const releaseGenres = release.genres?.map((g) => g.toLowerCase()) || []
-							const releaseStyles = release.styles?.map((s) => s.toLowerCase()) || []
-							const suggestedGenres = moodAnalysis.suggestedGenres.map((g) => g.toLowerCase())
-							const suggestedStyles = moodAnalysis.suggestedStyles.map((s) => s.toLowerCase())
+							const releaseGenres = release.genres?.map(g => g.toLowerCase()) || []
+							const releaseStyles = release.styles?.map(s => s.toLowerCase()) || []
+							const suggestedGenres = moodAnalysis.suggestedGenres.map(g => g.toLowerCase())
+							const suggestedStyles = moodAnalysis.suggestedStyles.map(s => s.toLowerCase())
 
 							// Check if release matches any mood-suggested genres/styles
 							const moodMatch =
-								releaseGenres.some((rg) => suggestedGenres.some((sg) => rg.includes(sg) || sg.includes(rg))) ||
-								releaseStyles.some((rs) => suggestedStyles.some((ss) => rs.includes(ss) || ss.includes(rs)))
+								releaseGenres.some(rg => suggestedGenres.some(sg => rg.includes(sg) || sg.includes(rg))) ||
+								releaseStyles.some(rs => suggestedStyles.some(ss => rs.includes(ss) || ss.includes(rs)))
 
 							// Also check original term matching as fallback
 							const termMatch = nonDecadeTerms.some((term) => searchableText.includes(term))
@@ -730,10 +690,9 @@ export class DiscogsClient {
 				stats.formatBreakdown[format.name] = (stats.formatBreakdown[format.name] || 0) + 1
 			}
 
-			// Label breakdown — group disambiguated label variants (e.g. "Blue Note (2)") under the base name.
+			// Label breakdown
 			for (const label of release.labels || []) {
-				const labelKey = stripDiscogsDisambiguator(label.name) || label.name
-				stats.labelBreakdown[labelKey] = (stats.labelBreakdown[labelKey] || 0) + 1
+				stats.labelBreakdown[label.name] = (stats.labelBreakdown[label.name] || 0) + 1
 			}
 
 			// Rating calculation

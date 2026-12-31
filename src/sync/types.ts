@@ -5,8 +5,8 @@ import type { DiscogsCollectionItem } from '../clients/discogs'
 
 /**
  * The subset of a collection item that search, stats and recommendations
- * read. Artist and label entity ids are kept so readers can build canonical
- * entity UIDs from snapshot data. Image and API URLs are dropped: they
+ * read. Artist and label entity ids are kept so readers can distinguish
+ * disambiguated variants like "Nirvana" and "Nirvana (2)". Image and API URLs are dropped: they
  * roughly triple the stored size and nothing reads them from the snapshot.
  * Structurally assignable to DiscogsCollectionItem, so readers work on either.
  */

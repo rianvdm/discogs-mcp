@@ -1251,7 +1251,7 @@ describe('getCollectionStats label grouping', () => {
 	beforeEach(() => {
 		vi.clearAllMocks()
 	})
-	it('groups disambiguated label variants under the base name', async () => {
+	it('counts disambiguated label variants separately', async () => {
 		mockFetch.mockResolvedValueOnce({
 			ok: true,
 			status: 200,
@@ -1272,7 +1272,7 @@ describe('getCollectionStats label grouping', () => {
 								genres: ['Jazz'],
 								styles: ['Modal'],
 								formats: [{ name: 'Vinyl', qty: '1' }],
-								labels: [{ name: 'Columbia (2)', catno: 'CL 1355' }],
+								labels: [{ name: 'Atlantic (2)', catno: 'CL 1355' }],
 								resource_url: 'https://api.discogs.com/releases/1',
 								thumb: '',
 								cover_image: '',
@@ -1291,7 +1291,7 @@ describe('getCollectionStats label grouping', () => {
 								genres: ['Jazz'],
 								styles: ['Modal'],
 								formats: [{ name: 'Vinyl', qty: '1' }],
-								labels: [{ name: 'Columbia', catno: 'CS 8309' }],
+								labels: [{ name: 'Atlantic', catno: 'CS 8309' }],
 								resource_url: 'https://api.discogs.com/releases/2',
 								thumb: '',
 								cover_image: '',
@@ -1303,6 +1303,6 @@ describe('getCollectionStats label grouping', () => {
 
 		const stats = await discogsClient.getCollectionStats('testuser', 'access-token', 'access-secret', 'consumer-key', 'consumer-secret')
 
-		expect(stats.labelBreakdown).toEqual({ Columbia: 2 })
+		expect(stats.labelBreakdown).toEqual({ Atlantic: 1, 'Atlantic (2)': 1 })
 	})
 })
