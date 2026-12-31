@@ -1305,4 +1305,44 @@ describe('getCollectionStats label grouping', () => {
 
 		expect(stats.labelBreakdown).toEqual({ Atlantic: 1, 'Atlantic (2)': 1 })
 	})
+
+	it('counts a label listed twice on one release only once', async () => {
+		mockFetch.mockResolvedValueOnce({
+			ok: true,
+			status: 200,
+			json: () =>
+				Promise.resolve({
+					pagination: { pages: 1, page: 1, per_page: 50, items: 1, urls: {} },
+					releases: [
+						{
+							id: 1,
+							instance_id: 1,
+							date_added: '2023-01-01T00:00:00-08:00',
+							rating: 5,
+							basic_information: {
+								id: 1,
+								title: 'Kind of Blue',
+								year: 1959,
+								artists: [{ name: 'Miles Davis', id: 2 }],
+								genres: ['Jazz'],
+								styles: ['Modal'],
+								formats: [{ name: 'Vinyl', qty: '1' }],
+								labels: [
+									{ name: 'Atlantic', catno: 'A1' },
+									{ name: 'Atlantic', catno: 'A1' },
+									{ name: 'Atlantic (2)', catno: 'B2' },
+								],
+								resource_url: 'https://api.discogs.com/releases/1',
+								thumb: '',
+								cover_image: '',
+							},
+						},
+					],
+				}),
+		})
+
+		const stats = await discogsClient.getCollectionStats('testuser', 'access-token', 'access-secret', 'consumer-key', 'consumer-secret')
+
+		expect(stats.labelBreakdown).toEqual({ Atlantic: 1, 'Atlantic (2)': 1 })
+	})
 })

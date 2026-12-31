@@ -93,6 +93,23 @@ describe('search_discogs', () => {
 		expect(text).not.toContain('search_collection(')
 	})
 
+	it('includes both the query and active filters in the result heading', async () => {
+		vi.spyOn(DiscogsClient.prototype, 'searchDatabase').mockResolvedValue(fakeResponse())
+
+		const text = await callSearchDiscogs(new Map(), { query: 'Blue', artist: 'Metallica' })
+
+		expect(text).toContain('Blue (artist="Metallica")')
+	})
+
+	it('escapes quotes in the search_collection next-step query', async () => {
+		vi.spyOn(DiscogsClient.prototype, 'searchDatabase').mockResolvedValue(fakeResponse())
+
+		const text = await callSearchDiscogs(new Map(), { artist: '"Weird Al" Yankovic' })
+
+		const nextStepLine = text.split('\n').find((line) => line.includes('search_collection('))
+		expect(nextStepLine).toContain('search_collection(query="\\"Weird Al\\" Yankovic")')
+	})
+
 	it('returns guidance without calling Discogs when neither query nor filters are given', async () => {
 		const searchSpy = vi.spyOn(DiscogsClient.prototype, 'searchDatabase').mockResolvedValue(fakeResponse())
 

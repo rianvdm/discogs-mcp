@@ -691,8 +691,8 @@ export class DiscogsClient {
 			}
 
 			// Label breakdown
-			for (const label of release.labels || []) {
-				stats.labelBreakdown[label.name] = (stats.labelBreakdown[label.name] || 0) + 1
+			for (const labelName of new Set((release.labels || []).map((l) => l.name))) {
+				stats.labelBreakdown[labelName] = (stats.labelBreakdown[labelName] || 0) + 1
 			}
 
 			// Rating calculation

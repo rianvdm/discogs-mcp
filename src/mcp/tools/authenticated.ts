@@ -47,6 +47,27 @@ export function artistCreditsMatch(
 	return a.name.toLowerCase() === b.name.toLowerCase()
 }
 
+export function buildArtistCreditMatcher(
+	refs: ReadonlyArray<{ id?: number; name: string }>,
+): (candidate: { id?: number; name: string }) => boolean {
+	const refIds = new Set<number>()
+	const refAllNames = new Set<string>()
+	const refIdlessNames = new Set<string>()
+	for (const ref of refs) {
+		const lower = ref.name.toLowerCase()
+		refAllNames.add(lower)
+		if (ref.id !== undefined) {
+			refIds.add(ref.id)
+		} else {
+			refIdlessNames.add(lower)
+		}
+	}
+	return (candidate) =>
+		candidate.id !== undefined
+			? refIds.has(candidate.id) || refIdlessNames.has(candidate.name.toLowerCase())
+			: refAllNames.has(candidate.name.toLowerCase())
+}
+
 /**
  * Extract meaningful filter terms from a semantic query by removing stop words
  * and short filler words. Used to attempt a best-effort filter before falling
@@ -1279,19 +1300,19 @@ export function registerAuthenticatedTools(
 					}
 				}
 
-				const displayLabel = query?.trim()
-					? query.trim()
-					: filterEntries
-							.filter(([, value]) => value?.trim())
-							.map(([filter, value]) => `${filter}="${value?.trim()}"`)
-							.join(', ')
+				const filterSummary = filterEntries
+					.filter(([, value]) => value?.trim())
+					.map(([filter, value]) => `${filter}="${value?.trim()}"`)
+					.join(', ')
+				const trimmedQuery = query?.trim()
+				const displayLabel = trimmedQuery && filterSummary ? `${trimmedQuery} (${filterSummary})` : trimmedQuery || filterSummary
 				const collectionQuery = query?.trim() || artist?.trim() || release_title?.trim() || undefined
 				const text = formatSearchDiscogsResults(searchResponse, ownedMasterIds, ownedReleaseIds, displayLabel, type, ownershipChecked)
 				const nextSteps = buildNextSteps([
 					{ tool: 'get_release', args: 'release_id=<ID>', hint: 'expand a hit (use the release ID from the list above)' },
 					{ tool: 'add_to_collection', args: 'release_id=<ID>, folder_id=<FOLDER>', hint: 'add a hit to your collection (call list_folders first if you need a folder_id)' },
 					...(collectionQuery
-						? [{ tool: 'search_collection', args: `query="${collectionQuery}"`, hint: 'cross-reference against what you already own' }]
+						? [{ tool: 'search_collection', args: `query=${JSON.stringify(collectionQuery)}`, hint: 'cross-reference against what you already own' }]
 						: []),
 					...(!ownershipChecked && searchResponse.results.some((r) => r.type === 'release' || r.type === 'master')
 						? [{ tool: 'refresh_collection', args: '', hint: 'cache your collection so catalog search can mark items you already own' }]
@@ -1679,6 +1700,8 @@ export function registerAuthenticatedTools(
 						refEraStart = refEraStart === Infinity ? 0 : refEraStart - eraBuffer
 						refEraEnd = refEraEnd === 0 ? 9999 : refEraEnd + eraBuffer
 
+						const matchesRefArtist = buildArtistCreditMatcher(refArtistCredits)
+
 						// Find releases with similar musical characteristics
 						filteredReleases = filteredReleases.filter((release) => {
 							const info = release.basic_information
@@ -1701,7 +1724,7 @@ export function registerAuthenticatedTools(
 							}
 
 							// Artist collaboration (bonus)
-							const artistMatches = (info.artists || []).filter((ra) => refArtistCredits.some((ref) => artistCreditsMatch(ra, ref))).length
+							const artistMatches = (info.artists || []).filter(matchesRefArtist).length
 							if (artistMatches > 0) similarityScore += artistMatches * 1
 
 							return similarityScore >= 2

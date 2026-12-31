@@ -20,11 +20,15 @@ export function resolveDiscogsMarkup(raw: string): ResolvedMarkup {
 	let text = raw
 
 	text = text.replace(/\[(a|l|m|r)=([^\]]*)\]/g, (_match, type: string, value: string) => {
-		if (value) {
-			refs.push({ type: type as DiscogsMarkupRef['type'], name: value, id: value })
-			return value
+		if (!value) {
+			return ''
 		}
-		return ''
+		if ((type === 'r' || type === 'm') && /^\d+$/.test(value)) {
+			refs.push({ type: type as DiscogsMarkupRef['type'], name: '', id: value })
+			return `[${value}]`
+		}
+		refs.push({ type: type as DiscogsMarkupRef['type'], name: value, id: value })
+		return value
 	})
 
 	text = text.replace(/\[(a|l|m|r)(\d+)\]/g, (_match, type: string, digits: string) => {
@@ -37,8 +41,6 @@ export function resolveDiscogsMarkup(raw: string): ResolvedMarkup {
 	text = text.replace(/\[(?:quote=[^\]]*|quote|\/quote)\]/gi, '')
 
 	text = text.replace(/\[(?:b|i|u|\/b|\/i|\/u)\]/gi, '')
-
-	text = text.replace(/([^a-zA-Z0-9])\1{3,}/g, '$1$1')
 
 	text = text
 		.split('\n')

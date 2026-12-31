@@ -38,9 +38,32 @@ describe('resolveDiscogsMarkup', () => {
 		expect(resolveDiscogsMarkup('[url]http://example.com[/url]').text).toBe('http://example.com')
 	})
 
-	it('preserves ordinary sentences and collapses repeated punctuation', () => {
+	it('preserves ordinary text, non-Latin repeats, matrix dividers, and repeated punctuation intact', () => {
 		expect(resolveDiscogsMarkup('Do not use harsh chemicals on this record.').text).toBe('Do not use harsh chemicals on this record.')
-		expect(resolveDiscogsMarkup('this entry!!!!').text).toBe('this entry!!')
+		expect(resolveDiscogsMarkup('ああああ').text).toBe('ああああ')
+		expect(resolveDiscogsMarkup('A////B').text).toBe('A////B')
+		expect(resolveDiscogsMarkup('this entry!!!!').text).toBe('this entry!!!!')
+	})
+
+	it('normalizes numeric [r=12345] and [m=678] tags like their bracket forms', () => {
+		const result = resolveDiscogsMarkup('[r=12345] and [m=678]')
+		expect(result.text).toBe('[12345] and [678]')
+		expect(result.refs).toContainEqual({ type: 'r', name: '', id: '12345' })
+		expect(result.refs).toContainEqual({ type: 'm', name: '', id: '678' })
+	})
+
+	it('deduplicates numeric =tags against their bracket forms', () => {
+		const result = resolveDiscogsMarkup('[r=12345] [r12345] [m=678] [m678]')
+		expect(result.refs).toContainEqual({ type: 'r', name: '', id: '12345' })
+		expect(result.refs).toContainEqual({ type: 'm', name: '', id: '678' })
+		expect(result.refs.filter((ref) => ref.type === 'r')).toHaveLength(1)
+		expect(result.refs.filter((ref) => ref.type === 'm')).toHaveLength(1)
+	})
+
+	it('keeps numeric artist names as named refs', () => {
+		const result = resolveDiscogsMarkup('[a=311]')
+		expect(result.text).toBe('311')
+		expect(result.refs).toContainEqual({ type: 'a', name: '311', id: '311' })
 	})
 
 	it('normalizes blank lines and returns empty input safely', () => {

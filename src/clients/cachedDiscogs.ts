@@ -361,7 +361,13 @@ export class CachedDiscogsClient {
 		}
 		try {
 			const cached = await this.cache.get<DiscogsCollectionResponse>('collections', `${username}:complete:50`)
-			if (cached && Array.isArray(cached.releases)) {
+			if (
+				cached &&
+				Array.isArray(cached.releases) &&
+				cached.pagination &&
+				typeof cached.pagination.items === 'number' &&
+				cached.releases.length >= cached.pagination.items
+			) {
 				return cached.releases
 			}
 		} catch {
@@ -625,8 +631,8 @@ export class CachedDiscogsClient {
 				stats.formatBreakdown[format.name] = (stats.formatBreakdown[format.name] || 0) + 1
 			}
 
-			for (const label of release.labels || []) {
-				stats.labelBreakdown[label.name] = (stats.labelBreakdown[label.name] || 0) + 1
+			for (const labelName of new Set((release.labels || []).map((l) => l.name))) {
+				stats.labelBreakdown[labelName] = (stats.labelBreakdown[labelName] || 0) + 1
 			}
 
 			if (item.rating > 0) {

@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { CachedDiscogsClient } from '../../src/clients/cachedDiscogs'
 import { DiscogsClient } from '../../src/clients/discogs'
+import type { DiscogsCollectionItem } from '../../src/clients/discogs'
 
 // Minimal KV mock — only methods actually used by SmartCache
 function makeKV(store: Map<string, string> = new Map()): KVNamespace {
@@ -402,7 +403,7 @@ describe('CachedDiscogsClient.getCachedCollectionSnapshot', () => {
     store.set(
       'cache:collections:testuser:complete:50',
       JSON.stringify({
-        data: { releases: [item] },
+        data: { releases: [item], pagination: { items: 1 } },
         timestamp: Date.now(),
         expiresAt: Date.now() + 60 * 60 * 1000,
         version: '1.0.0',
@@ -415,9 +416,56 @@ describe('CachedDiscogsClient.getCachedCollectionSnapshot', () => {
     expect(searchCollection).not.toHaveBeenCalled()
   })
 
+  it('returns null when the complete:50 cache is truncated', async () => {
+    const store = new Map<string, string>()
+    store.set(
+      'cache:collections:testuser:complete:50',
+      JSON.stringify({
+        data: { releases: [item], pagination: { items: 5001 } },
+        timestamp: Date.now(),
+        expiresAt: Date.now() + 60 * 60 * 1000,
+        version: '1.0.0',
+      }),
+    )
+    const searchCollection = vi.fn()
+    const client = new CachedDiscogsClient({ searchCollection } as unknown as DiscogsClient, makeKV(store))
+
+    await expect(client.getCachedCollectionSnapshot('123', 'testuser')).resolves.toBeNull()
+    expect(searchCollection).not.toHaveBeenCalled()
+  })
+
   it('returns null on a cold cache', async () => {
     const client = new CachedDiscogsClient({} as unknown as DiscogsClient, makeKV())
 
     await expect(client.getCachedCollectionSnapshot('123', 'testuser')).resolves.toBeNull()
+  })
+})
+
+describe('CachedDiscogsClient.computeStatsFromReleases label dedupe', () => {
+  it('counts a repeated label once per release and keeps disambiguated variants separate', () => {
+    const client = new CachedDiscogsClient({} as unknown as DiscogsClient, makeKV())
+    const release = {
+      id: 1,
+      instance_id: 1,
+      rating: 0,
+      basic_information: {
+        id: 1,
+        title: 'X',
+        year: 2000,
+        artists: [],
+        genres: [],
+        styles: [],
+        formats: [],
+        labels: [
+          { name: 'Atlantic', catno: 'A1' },
+          { name: 'Atlantic', catno: 'A1' },
+          { name: 'Atlantic (2)', catno: 'B2' },
+        ],
+      },
+    } as unknown as DiscogsCollectionItem
+
+    const stats = client.computeStatsFromReleases([release])
+
+    expect(stats.labelBreakdown).toEqual({ Atlantic: 1, 'Atlantic (2)': 1 })
   })
 })
