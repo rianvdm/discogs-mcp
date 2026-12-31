@@ -211,9 +211,11 @@ export class CachedDiscogsClient {
 			const value = options[filter]?.trim()
 			if (value) filterParts.push(`${filter}=${encodeURIComponent(value)}`)
 		}
-		const cacheKey = `${encodeURIComponent(query?.trim() ?? '')}:${options.type || 'all'}:${options.page || 1}:${options.per_page || 50}${
+		const keyMaterial = `${encodeURIComponent(query?.trim() ?? '')}:${options.type || 'all'}:${options.page || 1}:${options.per_page || 50}${
 			filterParts.length ? `:${filterParts.join('&')}` : ''
 		}`
+		const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(keyMaterial))
+		const cacheKey = Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('')
 
 		return this.cache.getOrFetch(
 			'searches',
