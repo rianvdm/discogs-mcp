@@ -138,6 +138,46 @@ describe('search_discogs', () => {
 		expect(nextStepLine).toContain('search_collection(query="\\"Weird Al\\" Yankovic")')
 	})
 
+	it('omits get_release and add_to_collection from Next steps when there are no results', async () => {
+		vi.spyOn(DiscogsClient.prototype, 'searchDatabase').mockResolvedValue({
+			pagination: { pages: 1, page: 1, per_page: 10, items: 0, urls: {} },
+			results: [],
+		})
+
+		const text = await callSearchDiscogs(new Map(), { query: 'Kind of Blue' })
+
+		expect(text).not.toContain('get_release(')
+		expect(text).not.toContain('add_to_collection(')
+		expect(text).toContain('search_collection(')
+	})
+
+	it('omits get_release and add_to_collection from Next steps for artist-only results', async () => {
+		vi.spyOn(DiscogsClient.prototype, 'searchDatabase').mockResolvedValue({
+			pagination: { pages: 1, page: 1, per_page: 10, items: 1, urls: {} },
+			results: [
+				{
+					id: 1,
+					type: 'artist',
+					title: 'Nirvana',
+					year: 0,
+					format: [],
+					label: [],
+					genre: [],
+					style: [],
+					country: '',
+					thumb: '',
+					cover_image: '',
+					resource_url: '',
+				},
+			],
+		})
+
+		const text = await callSearchDiscogs(new Map(), { query: 'Nirvana' })
+
+		expect(text).not.toContain('get_release(')
+		expect(text).not.toContain('add_to_collection(')
+	})
+
 	it('returns guidance without calling Discogs when neither query nor filters are given', async () => {
 		const searchSpy = vi.spyOn(DiscogsClient.prototype, 'searchDatabase').mockResolvedValue(fakeResponse())
 

@@ -382,6 +382,26 @@ describe('CachedDiscogsClient.searchDatabase cache keys', () => {
 
     expect(innerSearchDatabase).toHaveBeenCalledTimes(1)
   })
+
+  it('shares one cache entry between disambiguated and plain name filters', async () => {
+    for (const filter of ['artist', 'credit', 'label'] as const) {
+      const { client, innerSearchDatabase } = makeCachedClient()
+
+      await client.searchDatabase(undefined, 'token', 'secret', { [filter]: 'Paul Chambers (3)' }, 'key', 'csecret')
+      await client.searchDatabase(undefined, 'token', 'secret', { [filter]: 'Paul Chambers' }, 'key', 'csecret')
+
+      expect(innerSearchDatabase).toHaveBeenCalledTimes(1)
+    }
+  })
+
+  it('does not share a cache entry between release_title variants', async () => {
+    const { client, innerSearchDatabase } = makeCachedClient()
+
+    await client.searchDatabase(undefined, 'token', 'secret', { release_title: 'Live (2)' }, 'key', 'csecret')
+    await client.searchDatabase(undefined, 'token', 'secret', { release_title: 'Live' }, 'key', 'csecret')
+
+    expect(innerSearchDatabase).toHaveBeenCalledTimes(2)
+  })
 })
 
 describe('CachedDiscogsClient.getCachedCollectionSnapshot', () => {

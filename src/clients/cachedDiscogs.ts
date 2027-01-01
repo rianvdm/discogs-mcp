@@ -25,6 +25,7 @@ import {
 } from './discogs'
 import type { ExecutionContext } from '@cloudflare/workers-types'
 import { SmartCache, CacheKeys, createDiscogsCache } from '../utils/cache'
+import { normalizeDiscogsSearchFilter } from '../utils/discogsNormalize'
 import type { RateLimiterStub } from '../rate-limiter/types'
 import { snapshotKey } from '../sync/keys'
 import type { SnapshotBlob } from '../sync/types'
@@ -208,8 +209,11 @@ export class CachedDiscogsClient {
 		] as const
 		const filterParts: string[] = []
 		for (const filter of [...structuredFilters].sort()) {
-			const value = options[filter]?.trim()
-			if (value) filterParts.push(`${filter}=${encodeURIComponent(value)}`)
+			const raw = options[filter]
+			if (raw) {
+				const normalized = normalizeDiscogsSearchFilter(filter, raw)
+				if (normalized) filterParts.push(`${filter}=${encodeURIComponent(normalized)}`)
+			}
 		}
 		const keyMaterial = `${encodeURIComponent(query?.trim() ?? '')}:${options.type || 'all'}:${options.page || 1}:${options.per_page || 50}${
 			filterParts.length ? `:${filterParts.join('&')}` : ''

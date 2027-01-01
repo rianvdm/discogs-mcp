@@ -1135,14 +1135,17 @@ export function registerAuthenticatedTools(
 						resolved.refs.slice(0, 10).forEach((ref) => {
 							text += `- ${entityTypeNames[ref.type]}: ${ref.name || ref.id}\n`
 						})
+						if (resolved.refs.length > 10) {
+							text += `…and ${resolved.refs.length - 10} more\n`
+						}
 					}
 				}
 
 				text += buildNextSteps([
 					{ tool: 'add_to_collection', args: `release_id=${release_id}, folder_id=<FOLDER>`, hint: 'add this release to a folder in your collection' },
 					{ tool: 'rate_release', args: 'instance_id=<INSTANCE>, folder_id=<FOLDER>, rating=1..5', hint: 'rate this release if you already own it (instance_id comes from search_collection)' },
-					{ tool: 'search_discogs', args: `query="${rawArtists}", type="master"`, hint: 'find more from this artist on Discogs' },
-					{ tool: 'search_collection', args: `query="${rawArtists}"`, hint: 'check what you already own by this artist' },
+					{ tool: 'search_discogs', args: `query=${JSON.stringify(rawArtists)}, type="master"`, hint: 'find more from this artist on Discogs' },
+					{ tool: 'search_collection', args: `query=${JSON.stringify(rawArtists)}`, hint: 'check what you already own by this artist' },
 				])
 
 				return {
@@ -1309,14 +1312,19 @@ export function registerAuthenticatedTools(
 				const trimmedQuery = query?.trim()
 				const displayLabel = trimmedQuery && filterSummary ? `${trimmedQuery} (${filterSummary})` : trimmedQuery || filterSummary
 				const collectionQuery = query?.trim() || artist?.trim() || release_title?.trim() || undefined
+				const hasOwnableResult = searchResponse.results.some((r) => r.type === 'release' || r.type === 'master')
 				const text = formatSearchDiscogsResults(searchResponse, ownedMasterIds, ownedReleaseIds, displayLabel, type, ownershipChecked)
 				const nextSteps = buildNextSteps([
-					{ tool: 'get_release', args: 'release_id=<ID>', hint: 'expand a hit (use the release ID from the list above)' },
-					{ tool: 'add_to_collection', args: 'release_id=<ID>, folder_id=<FOLDER>', hint: 'add a hit to your collection (call list_folders first if you need a folder_id)' },
+					...(hasOwnableResult
+						? [
+								{ tool: 'get_release', args: 'release_id=<ID>', hint: 'expand a hit (use the release ID from the list above)' },
+								{ tool: 'add_to_collection', args: 'release_id=<ID>, folder_id=<FOLDER>', hint: 'add a hit to your collection (call list_folders first if you need a folder_id)' },
+							]
+						: []),
 					...(collectionQuery
 						? [{ tool: 'search_collection', args: `query=${JSON.stringify(collectionQuery)}`, hint: 'cross-reference against what you already own' }]
 						: []),
-					...(!ownershipChecked && searchResponse.results.some((r) => r.type === 'release' || r.type === 'master')
+					...(!ownershipChecked && hasOwnableResult
 						? [{ tool: 'refresh_collection', args: '', hint: 'cache your collection so catalog search can mark items you already own' }]
 						: []),
 				])

@@ -94,4 +94,27 @@ describe('get_release', () => {
 
 		expect(text).not.toContain('Released:')
 	})
+
+	it('escapes quotes in artist names in the Next steps', async () => {
+		vi.spyOn(DiscogsClient.prototype, 'getRelease').mockResolvedValue({
+			...release,
+			artists: [{ name: '"Weird Al" Yankovic', id: 1 }],
+		})
+
+		const text = await callGetRelease()
+
+		expect(text).toContain('search_discogs(query="\\"Weird Al\\" Yankovic", type="master")')
+		expect(text).toContain('search_collection(query="\\"Weird Al\\" Yankovic")')
+	})
+
+	it('truncates the Referenced Entities list with a count indicator', async () => {
+		const notes = Array.from({ length: 12 }, (_, i) => `[a=Artist ${i + 1}]`).join(' ')
+		vi.spyOn(DiscogsClient.prototype, 'getRelease').mockResolvedValue({ ...release, notes })
+
+		const text = await callGetRelease()
+
+		expect(text).toContain('…and 2 more')
+		expect(text).toContain('- artist: Artist 10')
+		expect(text).not.toContain('- artist: Artist 11')
+	})
 })
