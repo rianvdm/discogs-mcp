@@ -689,12 +689,12 @@ exports[`createMcpServer registration > advertises the expected tool catalogue 1
           "type": "string",
         },
         "barcode": {
-          "description": "Filter by barcode (applies to releases — pass type: "release" when filtering by barcode).",
+          "description": "Filter by barcode. Searches releases unless type is set.",
           "minLength": 1,
           "type": "string",
         },
         "catno": {
-          "description": "Filter by catalog number (applies to releases — pass type: "release" when filtering by catalog number).",
+          "description": "Filter by catalog number. Searches releases unless type is set.",
           "minLength": 1,
           "type": "string",
         },
@@ -757,8 +757,7 @@ exports[`createMcpServer registration > advertises the expected tool catalogue 1
           "type": "string",
         },
         "type": {
-          "default": "master",
-          "description": "What kind of entity to search for. Default: master (the canonical album, independent of pressing). Use 'release' to find a specific pressing, 'artist' or 'label' for those entities.",
+          "description": "What kind of entity to search for. Default: master (the canonical album, independent of pressing), or release when barcode or catno is set. Use 'release' to find a specific pressing, 'artist' or 'label' for those entities.",
           "enum": [
             "release",
             "master",

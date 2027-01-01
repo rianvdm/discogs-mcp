@@ -1245,6 +1245,42 @@ describe('searchDatabase structured filters', () => {
 		expect(calledUrl.searchParams.get('q')).toBe('Kind of Blue')
 		expect(calledUrl.searchParams.get('artist')).toBeNull()
 	})
+
+	it.each(['artist', 'credit', 'label'] as const)('sends the %s filter without its Discogs number', async (filter) => {
+		mockFetch.mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve(emptyResponse) })
+
+		await discogsClient.searchDatabase(undefined, 'access-token', 'access-secret', { [filter]: 'Nirvana (2)' }, 'consumer-key', 'consumer-secret')
+
+		const calledUrl = new URL(mockFetch.mock.calls[0][0])
+		expect(calledUrl.searchParams.get(filter)).toBe('Nirvana')
+	})
+
+	it('leaves numbers in titles and non-numeric suffixes in names unchanged', async () => {
+		mockFetch.mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve(emptyResponse) })
+
+		await discogsClient.searchDatabase(
+			undefined,
+			'access-token',
+			'access-secret',
+			{ artist: 'Nirvana (UK)', release_title: 'Live (2)', track: 'Untitled (3)' },
+			'consumer-key',
+			'consumer-secret',
+		)
+
+		const calledUrl = new URL(mockFetch.mock.calls[0][0])
+		expect(calledUrl.searchParams.get('artist')).toBe('Nirvana (UK)')
+		expect(calledUrl.searchParams.get('release_title')).toBe('Live (2)')
+		expect(calledUrl.searchParams.get('track')).toBe('Untitled (3)')
+	})
+
+	it('keeps a name that is only a number in parentheses', async () => {
+		mockFetch.mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve(emptyResponse) })
+
+		await discogsClient.searchDatabase(undefined, 'access-token', 'access-secret', { artist: '(2)' }, 'consumer-key', 'consumer-secret')
+
+		const calledUrl = new URL(mockFetch.mock.calls[0][0])
+		expect(calledUrl.searchParams.get('artist')).toBe('(2)')
+	})
 })
 
 describe('getCollectionStats label grouping', () => {

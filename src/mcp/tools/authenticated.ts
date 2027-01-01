@@ -1176,9 +1176,8 @@ export function registerAuthenticatedTools(
 				type: z
 					.enum(['release', 'master', 'artist', 'label'])
 					.optional()
-					.default('master')
 					.describe(
-						"What kind of entity to search for. Default: master (the canonical album, independent of pressing). Use 'release' to find a specific pressing, 'artist' or 'label' for those entities.",
+						"What kind of entity to search for. Default: master (the canonical album, independent of pressing), or release when barcode or catno is set. Use 'release' to find a specific pressing, 'artist' or 'label' for those entities.",
 					),
 				page: z.number().int().min(1).optional().default(1).describe('1-indexed page number (default: 1).'),
 				per_page: z.number().min(1).max(100).optional().default(10).describe('Number of results to return (1-100). Default: 10.'),
@@ -1191,14 +1190,14 @@ export function registerAuthenticatedTools(
 				country: z.string().min(1).optional().describe('Filter by release country.'),
 				year: z.string().min(1).optional().describe('Filter by release year.'),
 				format: z.string().min(1).optional().describe('Filter by format (e.g. Vinyl, CD).'),
-				catno: z.string().min(1).optional().describe('Filter by catalog number (applies to releases — pass type: "release" when filtering by catalog number).'),
-				barcode: z.string().min(1).optional().describe('Filter by barcode (applies to releases — pass type: "release" when filtering by barcode).'),
+				catno: z.string().min(1).optional().describe('Filter by catalog number. Searches releases unless type is set.'),
+				barcode: z.string().min(1).optional().describe('Filter by barcode. Searches releases unless type is set.'),
 				track: z.string().min(1).optional().describe('Filter by track title.'),
 			}),
 		},
 		async ({
 			query,
-			type,
+			type: requestedType,
 			page,
 			per_page,
 			artist,
@@ -1244,6 +1243,9 @@ export function registerAuthenticatedTools(
 					['barcode', barcode],
 					['track', track],
 				]
+				// A barcode or catalog number identifies a pressing. Searching masters
+				// for one often finds nothing or an unrelated album.
+				const type = requestedType ?? (barcode?.trim() || catno?.trim() ? 'release' : 'master')
 				const searchOptions: DiscogsDatabaseSearchOptions = { type, page, per_page }
 				let hasStructuredFilter = false
 				for (const [filter, value] of filterEntries) {

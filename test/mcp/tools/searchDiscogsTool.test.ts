@@ -93,6 +93,34 @@ describe('search_discogs', () => {
 		expect(text).not.toContain('search_collection(')
 	})
 
+	it.each([{ barcode: '720642442524' }, { catno: 'CK 08163' }])('searches releases by default when given %o', async (filter) => {
+		const searchSpy = vi.spyOn(DiscogsClient.prototype, 'searchDatabase').mockResolvedValue(fakeResponse())
+
+		const text = await callSearchDiscogs(new Map(), filter)
+
+		expect(searchSpy.mock.calls[0][3]).toMatchObject({ type: 'release', ...filter })
+		expect(text).toContain('type: release)')
+	})
+
+	it('respects an explicit type on a barcode search', async () => {
+		const searchSpy = vi.spyOn(DiscogsClient.prototype, 'searchDatabase').mockResolvedValue(fakeResponse())
+
+		await callSearchDiscogs(new Map(), { barcode: '720642442524', type: 'master' })
+
+		expect(searchSpy.mock.calls[0][3]).toMatchObject({ type: 'master' })
+	})
+
+	it.each([{ query: 'Kind of Blue' }, { artist: 'Miles Davis' }, { query: 'Kind of Blue', barcode: '   ' }])(
+		'searches masters by default when given %o',
+		async (args) => {
+			const searchSpy = vi.spyOn(DiscogsClient.prototype, 'searchDatabase').mockResolvedValue(fakeResponse())
+
+			await callSearchDiscogs(new Map(), args)
+
+			expect(searchSpy.mock.calls[0][3]).toMatchObject({ type: 'master' })
+		},
+	)
+
 	it('includes both the query and active filters in the result heading', async () => {
 		vi.spyOn(DiscogsClient.prototype, 'searchDatabase').mockResolvedValue(fakeResponse())
 
