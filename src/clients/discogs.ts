@@ -2,7 +2,7 @@
 
 import { DiscogsAuth } from '../auth/discogs'
 import { hasMoodContent, analyzeMoodQuery } from '../utils/moodMapping'
-import { stripDiscogsDisambiguator } from '../utils/discogsNormalize'
+import { normalizeDiscogsSearchFilter } from '../utils/discogsNormalize'
 import { rateLimitedFetch } from '../rate-limiter/client'
 import type { RateLimiterStub, RequestPriority } from '../rate-limiter/types'
 
@@ -777,10 +777,12 @@ export class DiscogsClient {
 		] as const
 		// Discogs' name filters don't match the "(2)" it adds to shared names, so
 		// "Nirvana (2)" finds nothing while "Nirvana" finds every Nirvana.
-		const nameFilters: ReadonlySet<string> = new Set(['artist', 'credit', 'label'])
 		for (const filter of structuredFilters) {
-			const value = options[filter]?.trim()
-			if (value) params.append(filter, (nameFilters.has(filter) && stripDiscogsDisambiguator(value)) || value)
+			const raw = options[filter]
+			if (raw) {
+				const normalized = normalizeDiscogsSearchFilter(filter, raw)
+				if (normalized) params.append(filter, normalized)
+			}
 		}
 
 		const url = `${this.baseUrl}/database/search?${params.toString()}`
