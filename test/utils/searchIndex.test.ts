@@ -107,6 +107,18 @@ describe('searchIndex', () => {
 		expect(top3.some((id) => genesisIds.includes(id))).toBe(true)
 	})
 
+	it('toIndexable preserves numeric disambiguators in artist names', () => {
+		const item = release({ id: 42, title: 'Nevermind', artist: 'Nirvana (2)', genres: ['Rock'], styles: ['Grunge'] })
+		expect(toIndexable(item).artist).toBe('Nirvana (2)')
+	})
+
+	it('querying "nirvana (2)" ranks "Nirvana (2)" above "Nirvana"', () => {
+		const plain = release({ id: 42, title: 'Nevermind', artist: 'Nirvana', genres: ['Rock'], styles: ['Grunge'] })
+		const disambiguated = release({ id: 43, title: 'Nevermind', artist: 'Nirvana (2)', genres: ['Rock'], styles: ['Grunge'] })
+		const scores = searchIndex(buildIndex([plain, disambiguated]), 'nirvana (2)')
+		expect((scores.get(indexableId(disambiguated)) ?? 0)).toBeGreaterThan(scores.get(indexableId(plain)) ?? 0)
+	})
+
 	it('toIndexable produces a stable id keyed by release_id and instance_id', () => {
 		const item = fixture[0]
 		expect(toIndexable(item).id).toBe(`${item.id}:${item.instance_id}`)

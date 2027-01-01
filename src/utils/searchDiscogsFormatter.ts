@@ -43,13 +43,24 @@ export function formatSearchDiscogsResults(
 	ownedReleaseIds: Set<number>,
 	query: string,
 	type: string,
+	ownershipChecked = true,
 ): string {
 	if (response.results.length === 0) {
 		return `No results found for "${query}" (type: ${type}).\n\nTry a broader query, a different type ('release', 'master', 'artist', or 'label'), or use search_collection if you're looking in your own collection.`
 	}
 
 	const lines = response.results.map((r) => formatLine(r, isOwned(r, ownedMasterIds, ownedReleaseIds)))
-	const header = `Found ${response.pagination.items} results for "${query}" (showing ${response.results.length}, type: ${type}):`
+	const pageInfo = response.pagination.pages > 1 ? ` (page ${response.pagination.page} of ${response.pagination.pages})` : ''
+	const header = `Found ${response.pagination.items} results for "${query}" (showing ${response.results.length}, type: ${type})${pageInfo}:`
 	const tip = `\n**Tip:** For [release] results, pass the ID directly to get_release for full details. For [master] results, run search_discogs again with \`type: release\` to find specific pressings first, then use get_release. Use add_to_collection to add a release to your collection.`
-	return `${header}\n\n${lines.join('\n\n')}${tip}`
+	const paginationHint =
+		response.pagination.page < response.pagination.pages
+			? `\n\n**Pagination:** Pass page: ${response.pagination.page + 1} to see more.`
+			: ''
+	const hasOwnableResult = response.results.some((r) => r.type === 'release' || r.type === 'master')
+	const ownershipNote =
+		!ownershipChecked && hasOwnableResult
+			? `\n\n**Note:** Collection ownership was not checked because no cached collection snapshot is available. Run \`refresh_collection\` to cache your collection so owned items can be marked.`
+			: ''
+	return `${header}\n\n${lines.join('\n\n')}${tip}${paginationHint}${ownershipNote}`
 }

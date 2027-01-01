@@ -26,6 +26,7 @@ export interface DiscogsRelease {
 		duration?: string
 	}>
 	labels: Array<{
+		id?: number
 		name: string
 		catno: string
 	}>
@@ -43,6 +44,16 @@ export interface DiscogsRelease {
 	released?: string
 	notes?: string
 	data_quality: string
+	extraartists?: Array<{
+		name: string
+		id?: number
+		role?: string
+	}>
+	identifiers?: Array<{
+		type: string
+		value: string
+		description?: string
+	}>
 }
 
 export interface DiscogsCollectionItem {
@@ -68,6 +79,7 @@ export interface DiscogsCollectionItem {
 			descriptions?: string[]
 		}>
 		labels: Array<{
+			id?: number
 			name: string
 			catno: string
 		}>
@@ -145,6 +157,24 @@ export interface DiscogsSearchResponse {
 		master_id?: number
 		master_url?: string
 	}>
+}
+
+export interface DiscogsDatabaseSearchOptions {
+	type?: 'release' | 'master' | 'artist' | 'label'
+	page?: number
+	per_page?: number
+	artist?: string
+	release_title?: string
+	credit?: string
+	label?: string
+	genre?: string
+	style?: string
+	country?: string
+	year?: string
+	format?: string
+	catno?: string
+	barcode?: string
+	track?: string
 }
 
 export interface DiscogsFolder {
@@ -661,8 +691,8 @@ export class DiscogsClient {
 			}
 
 			// Label breakdown
-			for (const label of release.labels || []) {
-				stats.labelBreakdown[label.name] = (stats.labelBreakdown[label.name] || 0) + 1
+			for (const labelName of new Set((release.labels || []).map((l) => l.name))) {
+				stats.labelBreakdown[labelName] = (stats.labelBreakdown[labelName] || 0) + 1
 			}
 
 			// Rating calculation
@@ -716,23 +746,38 @@ export class DiscogsClient {
 	 * Search Discogs database (not user's collection)
 	 */
 	async searchDatabase(
-		query: string,
+		query: string | undefined,
 		accessToken: string,
 		accessTokenSecret?: string,
-		options: {
-			type?: 'release' | 'master' | 'artist' | 'label'
-			page?: number
-			per_page?: number
-		} = {},
+		options: DiscogsDatabaseSearchOptions = {},
 		consumerKey?: string,
 		consumerSecret?: string,
 	): Promise<DiscogsSearchResponse> {
 		const params = new URLSearchParams()
-		params.append('q', query)
+		if (query?.trim()) params.append('q', query.trim())
 
 		if (options.type) params.append('type', options.type)
-		if (options.page) params.append('page', options.page.toString())
-		if (options.per_page) params.append('per_page', options.per_page.toString())
+		if (options.page !== undefined) params.append('page', options.page.toString())
+		if (options.per_page !== undefined) params.append('per_page', options.per_page.toString())
+
+		const structuredFilters = [
+			'artist',
+			'release_title',
+			'credit',
+			'label',
+			'genre',
+			'style',
+			'country',
+			'year',
+			'format',
+			'catno',
+			'barcode',
+			'track',
+		] as const
+		for (const filter of structuredFilters) {
+			const value = options[filter]?.trim()
+			if (value) params.append(filter, value)
+		}
 
 		const url = `${this.baseUrl}/database/search?${params.toString()}`
 		const headers: Record<string, string> = {

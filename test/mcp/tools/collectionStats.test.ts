@@ -16,7 +16,7 @@ const stats: DiscogsCollectionStats = {
 	ratedReleases: 10,
 }
 
-async function callCollectionStats(): Promise<string> {
+async function callCollectionStats(override: Partial<DiscogsCollectionStats> = {}): Promise<string> {
 	// No MCP_SESSIONS binding, so the handler takes the uncached DiscogsClient path.
 	const env = { DISCOGS_CONSUMER_KEY: 'k', DISCOGS_CONSUMER_SECRET: 's' } as any
 	const { server, setContext } = createMcpServer(env, 'https://discogs.example.net')
@@ -28,6 +28,7 @@ async function callCollectionStats(): Promise<string> {
 	const client = new Client({ name: 'collection-stats-test', version: '0.0.0' })
 	await Promise.all([server.connect(serverTransport), client.connect(clientTransport)])
 
+	vi.spyOn(DiscogsClient.prototype, 'getCollectionStats').mockResolvedValue({ ...stats, ...override })
 	const res = await client.callTool({ name: 'get_collection_stats', arguments: {} })
 	return (res.content as Array<{ type: string; text: string }>).map((c) => c.text).join('\n')
 }
@@ -38,12 +39,30 @@ describe('get_collection_stats', () => {
 	})
 
 	it('prints each decade label once, without a doubled "s"', async () => {
-		vi.spyOn(DiscogsClient.prototype, 'getCollectionStats').mockResolvedValue(stats)
-
 		const text = await callCollectionStats()
 
 		expect(text).toContain('• 2010s: 450 releases')
 		expect(text).toContain('• 2020s: 446 releases')
 		expect(text).not.toContain('0ss')
+	})
+
+	it('renders Top Labels sorted descending, capped at five, when labelBreakdown is populated', async () => {
+		const text = await callCollectionStats({
+			labelBreakdown: { 'Blue Note': 30, Columbia: 25, Verve: 20, Atlantic: 15, 'Stax': 10, 'Motown': 5 },
+		})
+
+		expect(text).toContain('**Top Labels:**')
+		expect(text).toContain('• Blue Note: 30 releases')
+		expect(text).toContain('• Stax: 10 releases')
+		expect(text).not.toContain('• Motown: 5 releases')
+		const positions = ['Blue Note', 'Columbia', 'Verve', 'Atlantic', 'Stax'].map((label) => text.indexOf(`• ${label}:`))
+		expect(positions.every((pos) => pos >= 0)).toBe(true)
+		expect([...positions].sort((a, b) => a - b)).toEqual(positions)
+	})
+
+	it('omits the Top Labels section when labelBreakdown is empty', async () => {
+		const text = await callCollectionStats()
+
+		expect(text).not.toContain('**Top Labels:**')
 	})
 })

@@ -21,6 +21,7 @@ import {
 	type DiscogsWant,
 	type DiscogsWantlistResponse,
 	type DiscogsMarketplaceStats,
+	type DiscogsDatabaseSearchOptions,
 } from './discogs'
 import type { ExecutionContext } from '@cloudflare/workers-types'
 import { SmartCache, CacheKeys, createDiscogsCache } from '../utils/cache'
@@ -183,19 +184,38 @@ export class CachedDiscogsClient {
 	 * Search Discogs database with basic caching
 	 */
 	async searchDatabase(
-		query: string,
+		query: string | undefined,
 		accessToken: string,
 		accessTokenSecret?: string,
-		options: {
-			type?: 'release' | 'master' | 'artist' | 'label'
-			page?: number
-			per_page?: number
-		} = {},
+		options: DiscogsDatabaseSearchOptions = {},
 		consumerKey?: string,
 		consumerSecret?: string,
 	): Promise<DiscogsSearchResponse> {
 		// Database searches are cached for shorter time since they may return different results
-		const cacheKey = `${query}:${options.type || 'all'}:${options.page || 1}:${options.per_page || 50}`
+		const structuredFilters = [
+			'artist',
+			'release_title',
+			'credit',
+			'label',
+			'genre',
+			'style',
+			'country',
+			'year',
+			'format',
+			'catno',
+			'barcode',
+			'track',
+		] as const
+		const filterParts: string[] = []
+		for (const filter of [...structuredFilters].sort()) {
+			const value = options[filter]?.trim()
+			if (value) filterParts.push(`${filter}=${encodeURIComponent(value)}`)
+		}
+		const keyMaterial = `${encodeURIComponent(query?.trim() ?? '')}:${options.type || 'all'}:${options.page || 1}:${options.per_page || 50}${
+			filterParts.length ? `:${filterParts.join('&')}` : ''
+		}`
+		const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(keyMaterial))
+		const cacheKey = Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('')
 
 		return this.cache.getOrFetch(
 			'searches',
@@ -321,6 +341,41 @@ export class CachedDiscogsClient {
 			console.error(`Cache warming failed for user: ${username}:`, error)
 			// Don't throw - cache warming is optional
 		}
+	}
+
+	/**
+	 * Read the user's collection only from already-cached data: the KV
+	 * snapshot written by the sync, or a previously fetched complete
+	 * collection. Returns null when neither is cached. Never calls the
+	 * Discogs API, so ownership checks stay free of live pagination.
+	 */
+	async getCachedCollectionSnapshot(numericId: string, username: string): Promise<DiscogsCollectionItem[] | null> {
+		try {
+			const raw = await this.cache.getKV().get(snapshotKey(numericId))
+			if (raw) {
+				const snapshot = JSON.parse(raw) as SnapshotBlob
+				if (snapshot && Array.isArray(snapshot.items)) {
+					return snapshot.items
+				}
+			}
+		} catch {
+			// KV read or parse failure — fall through to the complete-collection cache.
+		}
+		try {
+			const cached = await this.cache.get<DiscogsCollectionResponse>('collections', `${username}:complete:50`)
+			if (
+				cached &&
+				Array.isArray(cached.releases) &&
+				cached.pagination &&
+				typeof cached.pagination.items === 'number' &&
+				cached.releases.length >= cached.pagination.items
+			) {
+				return cached.releases
+			}
+		} catch {
+			// Cache read failure — treat as a cold cache.
+		}
+		return null
 	}
 
 	/**
@@ -578,8 +633,8 @@ export class CachedDiscogsClient {
 				stats.formatBreakdown[format.name] = (stats.formatBreakdown[format.name] || 0) + 1
 			}
 
-			for (const label of release.labels || []) {
-				stats.labelBreakdown[label.name] = (stats.labelBreakdown[label.name] || 0) + 1
+			for (const labelName of new Set((release.labels || []).map((l) => l.name))) {
+				stats.labelBreakdown[labelName] = (stats.labelBreakdown[labelName] || 0) + 1
 			}
 
 			if (item.rating > 0) {

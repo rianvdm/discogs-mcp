@@ -208,6 +208,26 @@ describe('dedupByMaster', () => {
 		expect(deduped[0].item.ownedFormats).toEqual(['CD', 'Vinyl'])
 	})
 
+	it('keeps Nirvana and Nirvana (2) separate under the dedupByMaster fallback', () => {
+		const items = [
+			release({ id: 30, title: 'Nevermind', artist: 'Nirvana', year: 1991, genres: [], styles: [] }),
+			release({ id: 31, title: 'Nevermind', artist: 'Nirvana (2)', year: 1991, genres: [], styles: [] }),
+		]
+		const scored = scoreReleases(items, parseSearchQuery('anything'))
+		const deduped = dedupByMaster(scored)
+		expect(deduped).toHaveLength(2)
+	})
+
+	it('keeps Live and Live (2) separate under the dedupByMaster fallback', () => {
+		const items = [
+			release({ id: 32, title: 'Live', artist: 'Band', year: 1975, genres: [], styles: [] }),
+			release({ id: 33, title: 'Live (2)', artist: 'Band', year: 1975, genres: [], styles: [] }),
+		]
+		const scored = scoreReleases(items, parseSearchQuery('anything'))
+		const deduped = dedupByMaster(scored)
+		expect(deduped).toHaveLength(2)
+	})
+
 	it('does not merge different master_ids with same artist+title', () => {
 		const items = [
 			release({ id: 10, title: 'Greatest Hits', artist: 'Band', year: 2000, master_id: 100, genres: [], styles: [] }),

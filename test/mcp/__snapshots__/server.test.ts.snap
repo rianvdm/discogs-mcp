@@ -683,6 +683,53 @@ exports[`createMcpServer registration > advertises the expected tool catalogue 1
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
+        "artist": {
+          "description": "Filter by artist name.",
+          "minLength": 1,
+          "type": "string",
+        },
+        "barcode": {
+          "description": "Filter by barcode (applies to releases — pass type: "release" when filtering by barcode).",
+          "minLength": 1,
+          "type": "string",
+        },
+        "catno": {
+          "description": "Filter by catalog number (applies to releases — pass type: "release" when filtering by catalog number).",
+          "minLength": 1,
+          "type": "string",
+        },
+        "country": {
+          "description": "Filter by release country.",
+          "minLength": 1,
+          "type": "string",
+        },
+        "credit": {
+          "description": "Filter by credited artist or contributor name.",
+          "minLength": 1,
+          "type": "string",
+        },
+        "format": {
+          "description": "Filter by format (e.g. Vinyl, CD).",
+          "minLength": 1,
+          "type": "string",
+        },
+        "genre": {
+          "description": "Filter by genre.",
+          "minLength": 1,
+          "type": "string",
+        },
+        "label": {
+          "description": "Filter by label name.",
+          "minLength": 1,
+          "type": "string",
+        },
+        "page": {
+          "default": 1,
+          "description": "1-indexed page number (default: 1).",
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer",
+        },
         "per_page": {
           "default": 10,
           "description": "Number of results to return (1-100). Default: 10.",
@@ -691,7 +738,22 @@ exports[`createMcpServer registration > advertises the expected tool catalogue 1
           "type": "number",
         },
         "query": {
-          "description": "Free-text search query — artist name, album title, catalog number, etc.",
+          "description": "Free-text search query — artist name, album title, catalog number, etc. Optional when structured filters are supplied.",
+          "type": "string",
+        },
+        "release_title": {
+          "description": "Filter by release title.",
+          "minLength": 1,
+          "type": "string",
+        },
+        "style": {
+          "description": "Filter by style.",
+          "minLength": 1,
+          "type": "string",
+        },
+        "track": {
+          "description": "Filter by track title.",
+          "minLength": 1,
           "type": "string",
         },
         "type": {
@@ -705,21 +767,34 @@ exports[`createMcpServer registration > advertises the expected tool catalogue 1
           ],
           "type": "string",
         },
+        "year": {
+          "description": "Filter by release year.",
+          "minLength": 1,
+          "type": "string",
+        },
       },
-      "required": [
-        "query",
-      ],
       "type": "object",
     },
     "name": "search_discogs",
     "properties": [
+      "artist",
+      "barcode",
+      "catno",
+      "country",
+      "credit",
+      "format",
+      "genre",
+      "label",
+      "page",
       "per_page",
       "query",
+      "release_title",
+      "style",
+      "track",
       "type",
+      "year",
     ],
-    "required": [
-      "query",
-    ],
+    "required": [],
   },
   {
     "description": "Get information about the Discogs MCP server",
